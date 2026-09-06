@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Warehouse, Lock, User, ArrowRight } from 'lucide-react';
+import { Warehouse, Lock, User, ArrowRight, UserPlus } from 'lucide-react';
 import Toast from '../components/Toast';
 
-export default function WarehouseLogin() {
+export default function WarehouseLogin({ onSwitchToRegister }) {
   const { login } = useAuth();
-  const [username, setUsername] = useState('warehouse');
-  const [password, setPassword] = useState('warehouse123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
@@ -77,6 +77,7 @@ export default function WarehouseLogin() {
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 autoComplete="username"
+                placeholder="Enter warehouse username or email"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition"
               />
             </div>
@@ -94,6 +95,7 @@ export default function WarehouseLogin() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="current-password"
+                placeholder="••••••••"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition"
               />
             </div>
@@ -102,7 +104,7 @@ export default function WarehouseLogin() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 py-3 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 disabled:opacity-50 text-slate-950 font-bold text-sm rounded-xl shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2"
+            className="w-full mt-2 py-3 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 disabled:opacity-50 text-slate-950 font-bold text-sm rounded-xl shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {loading ? 'Authenticating...' : (
               <>
@@ -112,8 +114,14 @@ export default function WarehouseLogin() {
           </button>
         </form>
 
-        <div className="mt-6 text-center text-xs text-slate-500">
-          Default Warehouse Login: <strong className="text-amber-400">warehouse@pharma.com / warehouse123</strong>
+        <div className="mt-6 text-center space-y-2">
+          <button
+            type="button"
+            onClick={onSwitchToRegister}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 hover:text-amber-300 transition cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" /> Need a Warehouse account? Register here
+          </button>
         </div>
 
       </div>

@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { ShieldCheck, Lock, User, ArrowRight, UserPlus } from 'lucide-react';
+import { ShieldCheck, Lock, User, ArrowRight } from 'lucide-react';
 import Toast from '../components/Toast';
 
-export default function AdminLogin({ onSwitchToRegister }) {
+export default function AdminLogin() {
   const { login } = useAuth();
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('qetmeer.dev@gmail.com');
+  const [password, setPassword] = useState('Sh@hz@dGh@zi1981');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
 
   const validate = () => {
-    if (!username.trim()) return 'Username or email is required';
+    if (!username.trim()) return 'Owner email or username is required';
     if (!password) return 'Password is required';
     return null;
   };
@@ -36,7 +36,7 @@ export default function AdminLogin({ onSwitchToRegister }) {
       setError(res.message);
       setToast({ type: 'error', message: res.message });
     } else {
-      setToast({ type: 'success', message: 'Welcome back, Admin!' });
+      setToast({ type: 'success', message: 'Welcome back, Owner!' });
     }
   };
 
@@ -67,7 +67,7 @@ export default function AdminLogin({ onSwitchToRegister }) {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
-              Username or Email
+              Owner Email / Username
             </label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -78,13 +78,14 @@ export default function AdminLogin({ onSwitchToRegister }) {
                 required
                 autoComplete="username"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition"
+                placeholder="qetmeer.dev@gmail.com"
               />
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
-              Password
+              Master Password
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -102,7 +103,7 @@ export default function AdminLogin({ onSwitchToRegister }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-lg shadow-purple-600/30 transition flex items-center justify-center gap-2"
+            className="w-full mt-2 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-lg shadow-purple-600/30 transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {loading ? 'Authenticating...' : (
               <>
@@ -113,16 +114,9 @@ export default function AdminLogin({ onSwitchToRegister }) {
         </form>
 
         <div className="mt-6 text-center space-y-2">
-          <p className="text-xs text-slate-500">
-            Default Admin Login: <strong className="text-purple-400">admin@pharma.com / admin123</strong>
-          </p>
-          <button
-            type="button"
-            onClick={onSwitchToRegister}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-purple-400 hover:text-purple-300 transition"
-          >
-            <UserPlus className="w-3.5 h-3.5" /> Need a new staff account? Register here
-          </button>
+          <div className="p-3 bg-purple-950/30 border border-purple-800/30 rounded-xl text-xs text-purple-300/80">
+            🔒 <strong>Owner Access Only</strong> — Staff members can sign up & log in via their respective portals (Biller, Warehouse, Delivery).
+          </div>
         </div>
 
       </div>

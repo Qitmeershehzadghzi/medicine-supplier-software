@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import WarehouseNavbar from './components/WarehouseNavbar';
 import WarehouseLogin from './pages/WarehouseLogin';
+import WarehouseRegister from './pages/WarehouseRegister';
 import WarehouseDashboard from './pages/WarehouseDashboard';
 
 function WarehouseAppContent() {
   const { user, loading } = useAuth();
+  const [showRegister, setShowRegister] = useState(false);
 
   if (loading) {
     return (
@@ -19,7 +21,11 @@ function WarehouseAppContent() {
   }
 
   if (!user) {
-    return <WarehouseLogin />;
+    return showRegister ? (
+      <WarehouseRegister onSwitchToLogin={() => setShowRegister(false)} />
+    ) : (
+      <WarehouseLogin onSwitchToRegister={() => setShowRegister(true)} />
+    );
   }
 
   return (

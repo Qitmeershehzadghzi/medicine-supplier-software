@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Truck, Lock, User, ArrowRight } from 'lucide-react';
+import { Truck, Lock, User, ArrowRight, UserPlus } from 'lucide-react';
 import Toast from '../components/Toast';
 
-export default function DeliveryLogin() {
+export default function DeliveryLogin({ onSwitchToRegister }) {
   const { login } = useAuth();
-  const [username, setUsername] = useState('delivery');
-  const [password, setPassword] = useState('delivery123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
@@ -77,6 +77,7 @@ export default function DeliveryLogin() {
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 autoComplete="username"
+                placeholder="Enter rider username or email"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
               />
             </div>
@@ -94,6 +95,7 @@ export default function DeliveryLogin() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="current-password"
+                placeholder="••••••••"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
               />
             </div>
@@ -102,7 +104,7 @@ export default function DeliveryLogin() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-lg shadow-blue-600/30 transition flex items-center justify-center gap-2"
+            className="w-full mt-2 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-lg shadow-blue-600/30 transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {loading ? 'Authenticating...' : (
               <>
@@ -112,8 +114,14 @@ export default function DeliveryLogin() {
           </button>
         </form>
 
-        <div className="mt-6 text-center text-xs text-slate-500">
-          Default Rider Login: <strong className="text-blue-400">delivery@pharma.com / delivery123</strong>
+        <div className="mt-6 text-center space-y-2">
+          <button
+            type="button"
+            onClick={onSwitchToRegister}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 transition cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" /> Need a Rider account? Register here
+          </button>
         </div>
 
       </div>

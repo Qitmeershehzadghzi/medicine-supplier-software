@@ -12,19 +12,21 @@ import PurchaseBill from '../models/PurchaseBill.js';
 import DeliverySheet from '../models/DeliverySheet.js';
 import Expense from '../models/Expense.js';
 import ReturnClaim from '../models/ReturnClaim.js';
+import { ROLES } from '../config/constants.js';
 
 dotenv.config();
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/medicine_supplier';
 
-const cleanAllData = async () => {
+const cleanAndInit = async () => {
   try {
-    console.log('[CleanDB] Connecting to MongoDB at', MONGO_URI);
-    await mongoose.connect(MONGO_URI);
-    console.log('[CleanDB] Connected to MongoDB successfully.');
+    console.log('[CleanDB] Connecting to MongoDB at:', MONGO_URI);
+    await mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 });
+    console.log('[CleanDB] Connected to database: medicine_supplier');
 
-    console.log('[CleanDB] Purging ALL dummy data across all collections...');
+    console.log('\n[CleanDB] ─── Purging all dummy & sample records from ALL collections ───');
     await Promise.all([
+      User.deleteMany({}),
       Company.deleteMany({}),
       Customer.deleteMany({}),
       Medicine.deleteMany({}),
@@ -34,40 +36,41 @@ const cleanAllData = async () => {
       PurchaseBill.deleteMany({}),
       DeliverySheet.deleteMany({}),
       Expense.deleteMany({}),
-      ReturnClaim.deleteMany({}),
-      User.deleteMany({})
+      ReturnClaim.deleteMany({})
     ]);
 
-    console.log('[CleanDB] All dummy data removed completely.');
-    console.log('[CleanDB] Creating 4 fresh system accounts (Admin, Biller, Warehouse, Delivery)...');
+    console.log('[CleanDB] ✅ Successfully deleted all dummy data across all 11 collections.');
 
-    const users = [
-      { name: 'Admin / Owner', email: 'admin@pharma.com', username: 'admin', role: 'admin', phone: '0300-0000000', password: 'admin123' },
-      { name: 'Counter Biller', email: 'biller@pharma.com', username: 'biller', role: 'biller', phone: '0300-0000001', password: 'biller123' },
-      { name: 'Warehouse Keeper', email: 'warehouse@pharma.com', username: 'warehouse', role: 'warehouse', phone: '0300-0000002', password: 'warehouse123' },
-      { name: 'Delivery Rider', email: 'delivery@pharma.com', username: 'delivery', role: 'delivery', phone: '0300-0000003', password: 'delivery123' }
-    ];
+    // Seed ONLY the Super Admin / Owner account from .env
+    const ownerEmail = (process.env.OWNER_EMAIL || 'qetmeer.dev@gmail.com').trim().toLowerCase();
+    const ownerPassword = process.env.OWNER_PASSWORD || 'Sh@hz@dGh@zi1981';
+    const ownerName = process.env.OWNER_NAME || 'Qetmeer Owner';
+    const ownerUsername = (process.env.OWNER_USERNAME || 'qetmeer').trim().toLowerCase();
 
-    for (const u of users) {
-      await User.create(u);
-    }
+    const owner = await User.create({
+      name: ownerName,
+      email: ownerEmail,
+      username: ownerUsername,
+      password: ownerPassword, // Hashed automatically by pre('save') hook (bcrypt 12 rounds)
+      role: ROLES.ADMIN,
+      isActive: true,
+      phone: '0300-0000000'
+    });
 
-    console.log('═══════════════════════════════════════════════════════════');
-    console.log('✨ DATABASE PURGE COMPLETE — READY FOR REAL BUSINESS DATA ✨');
-    console.log('───────────────────────────────────────────────────────────');
-    console.log('All dummy companies, stores, medicines, batches & bills cleared.');
-    console.log('System Accounts (username or email both work):');
-    console.log('  1. Admin / Owner:      admin@pharma.com / admin123');
-    console.log('  2. Biller POS:         biller@pharma.com / biller123');
-    console.log('  3. Warehouse Manager:  warehouse@pharma.com / warehouse123');
-    console.log('  4. Delivery Rider:     delivery@pharma.com / delivery123');
-    console.log('═══════════════════════════════════════════════════════════');
+    console.log('\n[CleanDB] ═════════════════════════════════════════════════════');
+    console.log('[CleanDB] 👑 Clean Database Ready! Only Owner account created:');
+    console.log(`[CleanDB]   Name:     ${owner.name}`);
+    console.log(`[CleanDB]   Email:    ${owner.email}`);
+    console.log(`[CleanDB]   Username: ${owner.username}`);
+    console.log(`[CleanDB]   Role:     ${owner.role}`);
+    console.log('[CleanDB]   Status:   100% Pure Dynamic Database (Zero Dummy Data)');
+    console.log('[CleanDB] ═════════════════════════════════════════════════════\n');
 
     process.exit(0);
   } catch (error) {
-    console.error('[CleanDB] Error during cleanup:', error);
+    console.error('[CleanDB] ❌ Error cleaning database:', error);
     process.exit(1);
   }
 };
 
-cleanAllData();
+cleanAndInit();

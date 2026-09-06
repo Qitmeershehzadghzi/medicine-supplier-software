@@ -47,6 +47,12 @@ export const register = async (req, res, next) => {
     if (role && !Object.values(ROLES).includes(role)) {
       return res.status(400).json({ success: false, error: `Role must be one of: ${Object.values(ROLES).join(', ')}` });
     }
+    if (role === ROLES.ADMIN || role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        error: 'Admin/Owner registration is restricted. Only the system owner can log in.'
+      });
+    }
 
     email = String(email).trim().toLowerCase();
     username = String(username).trim().toLowerCase();
@@ -83,7 +89,7 @@ export const register = async (req, res, next) => {
 // ── POST /api/auth/login ────────────────────────────────────────────────────
 export const login = async (req, res, next) => {
   try {
-    const { username, email, password } = req.body;
+    const { username, email, password, requiredRole } = req.body;
     const identifier = (username || email || '').toString().trim().toLowerCase();
 
     if (!identifier || !password) {
@@ -93,22 +99,49 @@ export const login = async (req, res, next) => {
     const query = identifier.includes('@') ? { email: identifier } : { username: identifier };
     const user = await User.findOne(query).select('+password');
 
-    if (user && (await user.matchPassword(password))) {
-      if (!user.isActive) {
-        return res.status(403).json({ success: false, error: 'Your account has been deactivated' });
-      }
-
-      return res.json({
-        success: true,
-        message: 'Login successful',
-        data: {
-          ...publicUser(user),
-          token: generateToken(user._id, user.role)
-        }
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        error: 'Account not found! You have not registered yet. Please Sign Up first.'
       });
     }
 
-    res.status(401).json({ success: false, error: 'Invalid credentials' });
+    const isMatch = await user.matchPassword(password);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, error: 'Invalid password. Please check your credentials.' });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({ success: false, error: 'Your account has been deactivated' });
+    }
+
+    // Role-based Access Control for Login:
+    // 1. Admin/Owner can log into ANY portal (universal access)
+    // 2. Admin Portal is STRICTLY restricted to role 'admin' only
+    // 3. Staff roles can only access their matching portal
+    if (requiredRole) {
+      if (requiredRole === 'admin' && user.role !== 'admin') {
+        return res.status(403).json({
+          success: false,
+          error: 'Access Denied: Only the Owner/Super Admin can access this confidential ERP portal.'
+        });
+      }
+      if (user.role !== 'admin' && user.role !== requiredRole) {
+        return res.status(403).json({
+          success: false,
+          error: `Access Denied: Your account is "${user.role}", but this portal requires "${requiredRole}".`
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Login successful',
+      data: {
+        ...publicUser(user),
+        token: generateToken(user._id, user.role)
+      }
+    });
   } catch (error) {
     next(error);
   }

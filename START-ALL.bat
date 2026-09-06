@@ -39,14 +39,13 @@ echo.
 echo ===================================================================
 echo  ALL 5 SERVERS RUNNING SUCCESSFULLY!
 echo.
-echo  👑 Admin / Owner Portal:   http://localhost:5174
-echo  ⚡ Biller Wholesale POS:   http://localhost:5175
-echo  📦 Warehouse Hub:          http://localhost:5176
-echo  🛵 Delivery Rider App:     http://localhost:5177
-echo  ⚙️ Backend API:            http://localhost:5000
+echo  👑 Owner Portal:       http://localhost:5174
+echo     Login (from .env):  qetmeer.dev@gmail.com / Sh@hz@dGh@zi1981
 echo.
-echo  Logins: admin@pharma.com/admin123  biller@pharma.com/biller123
-echo          warehouse@pharma.com/warehouse123  delivery@pharma.com/delivery123
+echo  ⚡ Biller Wholesale:    http://localhost:5175 (Register & Login)
+echo  📦 Warehouse Hub:      http://localhost:5176 (Register & Login)
+echo  🛵 Delivery Rider App: http://localhost:5177 (Register & Login)
+echo  ⚙️ Backend API:        http://localhost:5000
 echo ===================================================================
 echo.
 

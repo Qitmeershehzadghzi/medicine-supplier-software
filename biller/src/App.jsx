@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import BillerNavbar from './components/BillerNavbar';
 import BillerLogin from './pages/BillerLogin';
+import BillerRegister from './pages/BillerRegister';
 import FastBillingTerminal from './pages/FastBillingTerminal';
 
 function BillerAppContent() {
   const { user, loading } = useAuth();
+  const [showRegister, setShowRegister] = useState(false);
 
   if (loading) {
     return (
@@ -19,7 +21,11 @@ function BillerAppContent() {
   }
 
   if (!user) {
-    return <BillerLogin />;
+    return showRegister ? (
+      <BillerRegister onSwitchToLogin={() => setShowRegister(false)} />
+    ) : (
+      <BillerLogin onSwitchToRegister={() => setShowRegister(true)} />
+    );
   }
 
   return (

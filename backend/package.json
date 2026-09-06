@@ -10,6 +10,7 @@
     "dev:nodemon": "nodemon",
     "seed": "node src/utils/seeder.js",
     "clean": "node src/utils/cleanDatabase.js",
+    "clean-db": "node src/utils/cleanDatabase.js",
     "test": "node --test \"test/**/*.test.js\"",
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
     "test:integration": "node --test \"test/integration/**/*.test.js\""

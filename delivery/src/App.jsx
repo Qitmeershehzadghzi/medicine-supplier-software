@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import DeliveryNavbar from './components/DeliveryNavbar';
 import DeliveryLogin from './pages/DeliveryLogin';
+import DeliveryRegister from './pages/DeliveryRegister';
 import DeliveryDashboard from './pages/DeliveryDashboard';
 
 function DeliveryAppContent() {
   const { user, loading } = useAuth();
+  const [showRegister, setShowRegister] = useState(false);
 
   if (loading) {
     return (
@@ -19,7 +21,11 @@ function DeliveryAppContent() {
   }
 
   if (!user) {
-    return <DeliveryLogin />;
+    return showRegister ? (
+      <DeliveryRegister onSwitchToLogin={() => setShowRegister(false)} />
+    ) : (
+      <DeliveryLogin onSwitchToRegister={() => setShowRegister(true)} />
+    );
   }
 
   return (

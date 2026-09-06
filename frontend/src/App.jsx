@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AdminNavbar from './components/AdminNavbar';
 import AdminLogin from './pages/AdminLogin';
-import AdminRegister from './pages/AdminRegister';
 import AdminDashboard from './pages/AdminDashboard';
 
 function AdminAppContent() {
   const { user, loading } = useAuth();
-  const [showRegister, setShowRegister] = useState(false);
 
   if (loading) {
     return (
@@ -21,11 +19,7 @@ function AdminAppContent() {
   }
 
   if (!user) {
-    return showRegister ? (
-      <AdminRegister onBack={() => setShowRegister(false)} />
-    ) : (
-      <AdminLogin onSwitchToRegister={() => setShowRegister(true)} />
-    );
+    return <AdminLogin />;
   }
 
   return (

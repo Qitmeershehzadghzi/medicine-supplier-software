@@ -20,7 +20,7 @@ export const AuthProvider = ({ children }) => {
         return;
       }
       try {
-        const res = await api.get('/auth/me'); // Authorization header attached by interceptor
+        const res = await api.get('/auth/me');
         if (res.data?.success && ALLOWED_ROLES.includes(res.data.data.role)) {
           setUser(res.data.data);
           localStorage.setItem(USER_KEY, JSON.stringify(res.data.data));
@@ -40,11 +40,18 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (username, password) => {
     try {
-      const res = await api.post('/auth/login', { username, password });
+      const res = await api.post('/auth/login', {
+        username,
+        password,
+        requiredRole: 'biller'
+      });
       if (res.data.success) {
         const userData = res.data.data;
         if (!ALLOWED_ROLES.includes(userData.role)) {
-          return { success: false, message: 'Access Denied: Biller credentials required' };
+          return {
+            success: false,
+            message: 'Access Denied: You must be a Biller or Admin to access Wholesale POS.'
+          };
         }
         setUser(userData);
         localStorage.setItem(TOKEN_KEY, userData.token);
@@ -60,6 +67,29 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const register = async (formData) => {
+    try {
+      const payload = {
+        ...formData,
+        role: 'biller'
+      };
+      const res = await api.post('/auth/register', payload);
+      if (res.data.success) {
+        const userData = res.data.data;
+        setUser(userData.user);
+        localStorage.setItem(TOKEN_KEY, userData.token);
+        localStorage.setItem(USER_KEY, JSON.stringify(userData.user));
+        return { success: true };
+      }
+      return { success: false, message: res.data.error || res.data.message || 'Registration failed' };
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.error || err.response?.data?.message || err.message || 'Registration failed'
+      };
+    }
+  };
+
   const logout = () => {
     setUser(null);
     localStorage.removeItem(TOKEN_KEY);
@@ -67,7 +97,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, login, register, logout, loading }}>
       {children}
     </AuthContext.Provider>
   );

@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
 import { connectDB } from './config/db.js';
+import { initOwner } from './config/initOwner.js';
 import { initRedis } from './services/cacheService.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
@@ -34,8 +35,9 @@ process.on('uncaughtException', (err) => {
 
 const app = express();
 
-// ── Initialize DB (single database: medicine_supplier) & Cache ─────────────
+// ── Initialize DB (single database: medicine_supplier), Owner & Cache ─────
 await connectDB();
+await initOwner();
 initRedis();
 
 // ── Middlewares ─────────────────────────────────────────────────────────────
