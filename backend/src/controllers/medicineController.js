@@ -1,0 +1,139 @@
+import Medicine from '../models/Medicine.js';
+import BatchStock from '../models/BatchStock.js';
+import { getCache, setCache, deleteCache } from '../services/cacheService.js';
+import { getActiveBatchesWithExpiryInfo } from '../services/fefoEngine.js';
+
+export const getMedicines = async (req, res, next) => {
+  try {
+    const { search, category, companyId } = req.query;
+    const cacheKey = `medicines:${search || 'all'}:${category || 'all'}:${companyId || 'all'}`;
+    const cached = await getCache(cacheKey);
+    if (cached) return res.json({ success: true, fromCache: true, data: cached });
+
+    const query = { isActive: true };
+    if (category) query.category = category;
+    if (companyId) query.company = companyId;
+
+    if (search) {
+      query.$or = [
+        { brandName: { $regex: search, $options: 'i' } },
+        { genericFormula: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const medicines = await Medicine.find(query)
+      .populate('company', 'name code phone')
+      .sort({ brandName: 1 });
+
+    // Attach current sellable stock (excludes expired & damaged/quarantined batches)
+    const enrichedMedicines = await Promise.all(
+      medicines.map(async (med) => {
+        const batches = await BatchStock.find({
+          medicine: med._id,
+          totalBoxesAvailable: { $gt: 0 },
+          isDamaged: false,
+          expiryDate: { $gt: new Date() }
+        });
+        const totalStockBoxes = batches.reduce((sum, b) => sum + b.totalBoxesAvailable, 0);
+        return {
+          ...med.toObject(),
+          totalStockBoxes,
+          activeBatchesCount: batches.length
+        };
+      })
+    );
+
+    await setCache(cacheKey, enrichedMedicines, 120);
+    res.json({ success: true, data: enrichedMedicines });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getMedicineById = async (req, res, next) => {
+  try {
+    const medicine = await Medicine.findById(req.params.id).populate('company');
+    if (!medicine) return res.status(404).json({ success: false, message: 'Medicine not found' });
+
+    const batches = await getActiveBatchesWithExpiryInfo(medicine._id);
+    res.json({ success: true, data: { ...medicine.toObject(), batches } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getMedicineBatches = async (req, res, next) => {
+  try {
+    const batches = await getActiveBatchesWithExpiryInfo(req.params.id);
+    res.json({ success: true, data: batches });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createMedicine = async (req, res, next) => {
+  try {
+    const {
+      brandName,
+      genericFormula,
+      category,
+      company,
+      packaging,
+      pricing,
+      reorderLevelBoxes,
+      storageLocation
+    } = req.body;
+
+    const brandNameValue = brandName?.toString().trim();
+    const genericFormulaValue = genericFormula?.toString().trim();
+
+    if (!brandNameValue || !genericFormulaValue) {
+      return res.status(400).json({ success: false, message: 'Brand name and generic formula are required' });
+    }
+    if (!company) {
+      return res.status(400).json({ success: false, message: 'Company / manufacturer is required' });
+    }
+
+    const boxesPerCarton = Number(packaging?.boxesPerCarton);
+    if (!boxesPerCarton || boxesPerCarton < 1 || !Number.isInteger(boxesPerCarton)) {
+      return res.status(400).json({ success: false, message: 'Packaging must include boxes per carton (whole number >= 1)' });
+    }
+
+    const medicine = await Medicine.create({
+      brandName: brandNameValue,
+      genericFormula: genericFormulaValue,
+      category: category || 'Tablets',
+      company,
+      packaging: {
+        boxesPerCarton,
+        unitLabel: packaging?.unitLabel || 'Box'
+      },
+      pricing: {
+        costPerBox: Number(pricing?.costPerBox) || 0,
+        tpPerBox: Number(pricing?.tpPerBox) || 0,
+        mrpPerBox: Number(pricing?.mrpPerBox) || 0,
+        defaultTradeDiscount: Number(pricing?.defaultTradeDiscount) || 0
+      },
+      reorderLevelBoxes: Number(reorderLevelBoxes) || 20,
+      storageLocation: storageLocation || 'Rack A-1'
+    });
+
+    await deleteCache('medicines:*');
+    res.status(201).json({ success: true, data: medicine });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateMedicine = async (req, res, next) => {
+  try {
+    const medicine = await Medicine.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    if (!medicine) return res.status(404).json({ success: false, message: 'Medicine not found' });
+
+    await deleteCache('medicines:*');
+    await deleteCache(`batches:${medicine._id}`);
+    res.json({ success: true, data: medicine });
+  } catch (error) {
+    next(error);
+  }
+};

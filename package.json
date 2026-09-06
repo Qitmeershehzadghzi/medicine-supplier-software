@@ -1,0 +1,11 @@
+{
+  "name": "medicine-supplying-software-suite",
+  "version": "1.0.0",
+  "description": "PharmaDistro Pro - Enterprise Pharmaceutical Distribution System (4 Roles + 1 Backend)",
+  "private": true,
+  "scripts": {
+    "start": "node -e \"const { spawn } = require('child_process'); const p = ['backend', 'frontend', 'biller', 'warehouse', 'delivery'].map(dir => spawn('npm', ['run', 'dev'], { cwd: dir, shell: true, stdio: 'inherit' }));\"",
+    "clean": "cd backend && npm run clean",
+    "seed": "cd backend && npm run seed"
+  }
+}

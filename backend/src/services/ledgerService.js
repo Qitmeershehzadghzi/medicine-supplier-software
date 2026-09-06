@@ -1,0 +1,195 @@
+import LedgerEntry from '../models/LedgerEntry.js';
+import Customer from '../models/Customer.js';
+import Company from '../models/Company.js';
+import SalesBill from '../models/SalesBill.js';
+import { TRANSACTION_TYPES } from '../config/constants.js';
+import { withSession } from '../utils/withTransaction.js';
+
+/**
+ * Record a Customer Ledger Transaction & update Customer current balance
+ */
+export const postCustomerTransaction = async ({
+  customerId,
+  transactionType,
+  referenceNo,
+  debit = 0, // Debit increases what customer owes us (e.g. Sales Bill)
+  credit = 0, // Credit reduces what customer owes us (e.g. Cash Payment / Return)
+  paymentMethod = 'none',
+  chequeNumber = '',
+  chequeDate = null,
+  description = '',
+  recordedBy = null,
+  date = null,
+  session = null
+}) => {
+  const customer = await withSession(Customer.findById(customerId), session);
+  if (!customer) throw new Error('Customer not found');
+
+  // New balance = current balance + debit - credit
+  const newBalance = Math.round(((customer.currentBalance || 0) + Number(debit) - Number(credit)) * 100) / 100;
+  customer.currentBalance = newBalance;
+  const saveOptions = session ? { session } : {};
+  await customer.save(saveOptions);
+
+  const entry = await LedgerEntry.create([{
+    partyType: 'customer',
+    customer: customerId,
+    transactionType,
+    referenceNo,
+    debit,
+    credit,
+    balanceAfter: newBalance,
+    paymentMethod,
+    chequeNumber,
+    chequeDate,
+    description,
+    recordedBy,
+    ...(date ? { date: new Date(date) } : {})
+  }], session ? { session } : undefined);
+
+  return { entry: entry[0], customer };
+};
+
+/**
+ * Record a Company / Supplier Ledger Transaction
+ */
+export const postCompanyTransaction = async ({
+  companyId,
+  transactionType,
+  referenceNo,
+  debit = 0, // Debit reduces what we owe company (e.g. Payment made to company / Purchase Return)
+  credit = 0, // Credit increases what we owe company (e.g. Purchase Bill inward)
+  paymentMethod = 'none',
+  chequeNumber = '',
+  chequeDate = null,
+  description = '',
+  recordedBy = null,
+  date = null,
+  session = null
+}) => {
+  const company = await withSession(Company.findById(companyId), session);
+  if (!company) throw new Error('Company not found');
+
+  // Balance = current balance + credit - debit (positive = we owe company)
+  const newBalance = Math.round(((company.currentBalance || 0) + Number(credit) - Number(debit)) * 100) / 100;
+  company.currentBalance = newBalance;
+  const saveOptions = session ? { session } : {};
+  await company.save(saveOptions);
+
+  const entry = await LedgerEntry.create([{
+    partyType: 'company',
+    company: companyId,
+    transactionType,
+    referenceNo,
+    debit,
+    credit,
+    balanceAfter: newBalance,
+    paymentMethod,
+    chequeNumber,
+    chequeDate,
+    description,
+    recordedBy,
+    ...(date ? { date: new Date(date) } : {})
+  }], session ? { session } : undefined);
+
+  return { entry: entry[0], company };
+};
+
+/**
+ * Apply a cash/credit payment against the OLDEST open credit sales bills of a
+ * customer. This keeps each bill's `creditAmount` in sync with real
+ * collections so the Aging Report buckets stay accurate. Does NOT change the
+ * customer's `currentBalance` (the ledger post already does that).
+ *
+ * @returns {Promise<number>} the amount that was settled against open bills
+ */
+export const settleCustomerCreditBills = async (customerId, amount, session = null) => {
+  let remaining = Math.round(Number(amount) * 100) / 100;
+  if (!customerId || remaining <= 0) return 0;
+
+  const unpaidBills = await withSession(
+    SalesBill.find({
+      customer: customerId,
+      paymentMode: 'credit',
+      creditAmount: { $gt: 0 }
+    }).sort({ invoiceDate: 1, createdAt: 1 }),
+    session
+  );
+
+  let settledTotal = 0;
+  const saveOptions = session ? { session } : {};
+  for (const bill of unpaidBills) {
+    if (remaining <= 0) break;
+
+    const payAgainstBill = Math.min(bill.creditAmount, remaining);
+    bill.creditAmount = Math.round((bill.creditAmount - payAgainstBill) * 100) / 100;
+    await bill.save(saveOptions);
+
+    remaining = Math.round((remaining - payAgainstBill) * 100) / 100;
+    settledTotal += payAgainstBill;
+  }
+
+  return settledTotal;
+};
+
+/**
+ * Customer Aging Report (Recovery Analysis: 1-15, 16-30, 30+ Days)
+ */
+export const calculateCustomerAging = async () => {
+  const customers = await Customer.find({ isActive: true });
+  const now = new Date();
+
+  const agingReport = [];
+
+  for (const customer of customers) {
+    if (customer.currentBalance <= 0) continue; // No pending balance
+
+    // Find unpaid/credit sales bills
+    const unpaidBills = await SalesBill.find({
+      customer: customer._id,
+      paymentMode: 'credit',
+      creditAmount: { $gt: 0 }
+    }).sort({ invoiceDate: 1 });
+
+    let bucket0to15 = 0;
+    let bucket16to30 = 0;
+    let bucket30Plus = 0;
+
+    unpaidBills.forEach(bill => {
+      const diffDays = Math.floor((now - new Date(bill.invoiceDate)) / (1000 * 60 * 60 * 24));
+      const amount = bill.creditAmount;
+
+      if (diffDays <= 15) {
+        bucket0to15 += amount;
+      } else if (diffDays <= 30) {
+        bucket16to30 += amount;
+      } else {
+        bucket30Plus += amount;
+      }
+    });
+
+    // Opening / unallocated balance (no linked bill) -> treat as current
+    const sumBuckets = bucket0to15 + bucket16to30 + bucket30Plus;
+    if (sumBuckets < customer.currentBalance) {
+      bucket0to15 += Math.round((customer.currentBalance - sumBuckets) * 100) / 100;
+    }
+
+    agingReport.push({
+      customerId: customer._id,
+      storeName: customer.storeName,
+      ownerName: customer.ownerName,
+      phone: customer.phone,
+      routeArea: customer.routeArea,
+      creditLimit: customer.creditLimit,
+      creditDays: customer.creditDays,
+      totalBalance: customer.currentBalance,
+      isOverLimit: customer.currentBalance > customer.creditLimit,
+      days0to15: Math.round(bucket0to15 * 100) / 100,
+      days16to30: Math.round(bucket16to30 * 100) / 100,
+      days30Plus: Math.round(bucket30Plus * 100) / 100,
+      riskLevel: bucket30Plus > 0 ? 'HIGH' : bucket16to30 > 0 ? 'MEDIUM' : 'NORMAL'
+    });
+  }
+
+  return agingReport.sort((a, b) => b.totalBalance - a.totalBalance);
+};

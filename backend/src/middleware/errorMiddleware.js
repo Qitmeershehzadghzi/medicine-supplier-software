@@ -1,0 +1,66 @@
+import mongoose from 'mongoose';
+
+export const notFound = (req, res, next) => {
+  const error = new Error(`Not Found - ${req.originalUrl}`);
+  error.statusCode = 404;
+  next(error);
+};
+
+/**
+ * Global Error Handler — the last line of defence so the server NEVER crashes
+ * on unhandled errors/rejections inside route handlers.
+ *
+ * Unified error shape:
+ *   { "success": false, "error": "Error description" }
+ * (`message` mirrors `error` for backward compatibility with existing clients)
+ */
+export const errorHandler = (err, req, res, next) => {
+  let statusCode = err.statusCode || (res.statusCode !== 200 ? res.statusCode : 500);
+  let message = err.message || 'Internal Server Error';
+
+  // Mongoose: invalid ObjectId (e.g. GET /api/medicines/not-an-id)
+  if (err instanceof mongoose.Error.CastError) {
+    statusCode = 400;
+    message = `Invalid identifier format for field "${err.path}"`;
+  }
+
+  // Mongoose: schema validation failure
+  if (err instanceof mongoose.Error.ValidationError) {
+    statusCode = 400;
+    message = Object.values(err.errors).map((e) => e.message).join('. ');
+  }
+
+  // MongoDB: duplicate unique key (e.g. same username/email/bill number)
+  if (err.code === 11000) {
+    statusCode = 409;
+    const fields = Object.keys(err.keyValue || {}).join(', ');
+    message = `Duplicate value for unique field(s): ${fields || 'unknown'}`;
+  }
+
+  // JWT issues
+  if (err.name === 'JsonWebTokenError') {
+    statusCode = 401;
+    message = 'Invalid authentication token';
+  }
+  if (err.name === 'TokenExpiredError') {
+    statusCode = 401;
+    message = 'Session expired, please log in again';
+  }
+
+  // Body parsing errors (malformed JSON)
+  if (err.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Malformed JSON payload';
+  }
+
+  if (statusCode >= 500) {
+    console.error(`[API Error] ${statusCode} ${req.method} ${req.originalUrl}:`, err.stack || err);
+  }
+
+  res.status(statusCode).json({
+    success: false,
+    error: message,
+    message,
+    ...(process.env.NODE_ENV !== 'production' && statusCode >= 500 ? { stack: err.stack } : {})
+  });
+};
