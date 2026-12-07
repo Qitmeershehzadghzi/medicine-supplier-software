@@ -4,7 +4,7 @@ import { getWorkspaceAccount } from './workspaceAccount.js';
 export async function initOwner() {
   const account = getWorkspaceAccount();
   const password = process.env.OWNER_PASSWORD || '';
-  if (!account || await User.exists(account) || password.length < 12) return;
+  if (!account || await User.exists(account) || password.length < 12 || Buffer.byteLength(password) > 72) return;
 
   try {
     await User.create({

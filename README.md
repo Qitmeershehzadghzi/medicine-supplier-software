@@ -30,7 +30,7 @@ Purchase trade and cash discounts apply sequentially. Purchase stock cost includ
 
 `npm run test:unit --prefix backend` runs billing validation, unit conversion, stock reservation and FEFO safeguard tests without MongoDB.
 
-`npm test --prefix backend` additionally runs database integration suites. These suites **skip when MongoDB is unavailable**; a successful command alone is not proof that database integration ran. Configure `TEST_MONGO_URI` to an isolated test server and review the output. Integration helpers create fresh UUID-named test databases and only delete those generated databases afterward. Use an isolated test server rather than a live business server.
+`npm test --prefix backend` additionally runs database integration suites. When TEST_MONGO_URI is set, the suites fail if a writable replica set cannot be reached. Without it, they may skip if the default local database is unavailable. Test databases use generated names and are removed by the tests. Use an isolated test server.
 
 Build the dashboard with `npm run build --prefix frontend`.
 
@@ -44,3 +44,141 @@ Build the dashboard with `npm run build --prefix frontend`.
 - Live database workflow verification and actual printer verification must be completed against the deployment environment before production use.
 
 The medicine/batch pair now has a unique database index. If upgrading a database with duplicate batch records, reconcile those duplicates before enabling that index.
+
+## Importing initial records
+
+Open **Import Data** and download a template for the selected type. Import
+companies before medicines and medicines before stock. Keep phone numbers as
+text in Excel. Upload a UTF-8 CSV or an XLSX file with the template headers on its first worksheet. Replace formulas with values before importing. Expiry accepts YYYY-MM-DD, DD-MM-YYYY, MM-YYYY (the last day of the month), and Excel serial dates. XLSX workbooks using the 1904 date system are converted automatically.
+The preview is read-only. Confirmation revalidates the file and saves a maximum
+of 300 rows together. Opening stock creates batch balances without a supplier
+bill. Enter opening receivables and payables separately so they are not counted
+twice. Opening party balances are recorded in the respective ledgers.
+
+## Scheduled backups and restore
+
+On a persistent backend host, install MongoDB Database Tools and set
+`BACKUP_DIRECTORY` to a private absolute path on a persistent disk. Keep it
+outside the application and web roots. Setting BACKUP_DIRECTORY enables a daily run at 02:00 in the server time zone by default. Set BACKUP_TIME to change it or BACKUP_DAILY=false to disable scheduling. It checks every five minutes
+and catches up after startup. Enable it on one host per backup directory.
+The dashboard shows the latest complete archive, file size and recent run history. Set BACKUP_OFFSITE_DIRECTORY to copy each archive to a separate disk or mounted share. To run the same job from an external scheduler, set
+`BACKUP_DAILY=false` and run `npm run backup --prefix backend` daily from the
+repository root. Completed jobs remove this app's archives older than 30 days.
+Use restricted host permissions, encrypted storage and a separate off-host copy.
+
+This job dumps the app database only. For a consistent stock and ledger
+snapshot, schedule the dump during a write-free window. For a production
+installation that writes continuously, use provider snapshots or a dedicated
+replica-set backup and follow MongoDB's oplog backup procedure.
+[MongoDB backup guidance](https://www.mongodb.com/docs/database-tools/mongodump/mongodump-examples/)
+
+Restore into a fresh database on an isolated replica set first. Put the
+destination connection string in a private MongoDB tools config file under
+the `uri` key and use the source database name from the backup configuration:
+
+```sh
+mongorestore --config=restore.yml --gzip --archive=pharmadistro-BACKUP.archive.gz --nsInclude='medicine_supplier.*' --nsFrom='medicine_supplier.*' --nsTo='pharmadistro_restore_check.*' --stopOnError
+```
+
+Point a test instance at `pharmadistro_restore_check` and reconcile counts,
+stock boxes, invoices, outstanding balances and ledgers before switching any
+production connection. Keep the existing production database until recovery
+is verified. If an interrupted job leaves a lock file, remove it and the
+temporary configuration only after confirming the backup process has exited.
+[MongoDB restore examples](https://www.mongodb.com/docs/database-tools/mongorestore/mongorestore-examples/)
+
+## Invoice printing
+
+Enter the real business name, address, phone and license in **Business
+Settings**. Upload a PNG, JPEG or WebP logo, or use the PharmaDistro mark.
+Both Fast Billing and Sales & Invoices open the same print preview. Choose A4
+or 80 mm thermal, then choose the matching paper size in the printer dialog.
+The physical printer controls thermal roll size and cutting.
+
+## Staff access and invoice cancellation
+
+The workspace account configured in the environment is the Owner. **Staff
+Accounts** provisions Operators and Salesmen. Disabling an account or
+resetting its password revokes existing sessions. Operators can use billing,
+purchases and payments. Salesmen can read invoices and collections recorded by
+their own account. Mobile order booking is separate.
+
+To cancel an invoice, open it under **Sales & Invoices** and enter a reason.
+Eligible invoices stay in history and are marked cancelled. Stock, ledger and
+audit changes commit in the same transaction. Invoices with dispatches,
+subsequent collections or matching returns are held for reconciliation. A
+cash or bank refund must be handled separately. **Audit Log** shows who changed
+a record, when, and the recorded before and after values.
+
+### Phase 1 smoke test
+
+Use an isolated replica-set database and a private backup directory.
+
+1. Preview each import type with an invalid row. Confirm should be unavailable
+   and the target collection unchanged. Fix the file, confirm it, then compare
+   stock quantities, party balances and their ledger entries.
+2. Add an Operator and a Salesman, verify their menus and attempt an owner-only
+   request with each staff session. Reset or disable a staff account and verify
+   the old session is rejected.
+3. Create an uncollected credit invoice with bonus boxes. Cancel it with a
+   reason, then confirm the exact batch is replenished, the ledger nets to its
+   previous balance, the invoice survives, and the audit event records the
+   change. A second cancellation must fail.
+4. Save the business profile and print the same invoice in A4 and 80 mm.
+   Confirm medicine names, batch counts, amounts and the business details.
+5. Use Backup now, check the dashboard timestamp, and restore the archive into
+   an isolated database using the restore instructions above.
+
+### Local replica-set verification on Windows
+
+From the repository root in PowerShell, with the Docker engine running:
+
+```powershell
+docker compose -p pharmadistro-phase1 -f compose.phase1-test.yml up -d --wait --wait-timeout 100
+$env:TEST_MONGO_URI = 'mongodb://localhost:27019/pharmadistro_tests?replicaSet=pharma-test'
+npm test --prefix backend
+npm test --prefix frontend
+npm run build --prefix frontend
+npm run backup:test-restore --prefix backend
+```
+
+The restore drill requires mongodump and mongorestore on PATH or configured
+with MONGODUMP_BINARY and MONGORESTORE_BINARY. It uses two freshly generated
+databases on the local test replica set, compares all collection counts
+including an empty collection, and removes its fixture databases after the run.
+For parallel import verification, run the import integration test with the
+same file and separate confirmations. When finished, shut down the container
+with `docker compose -p pharmadistro-phase1 -f compose.phase1-test.yml down`.
+
+### Owner login and password reset
+
+The backend looks for `backend/.env` even when started from another directory.
+Copy `backend/.env.example` if needed and set the owner email, username and
+password along with `MONGO_URI` and `JWT_SECRET`. Sign in using the owner
+email or username. The password is read exactly as configured. For local
+development the frontend proxies `/api` to port 5000. If the backend runs on
+another port, set `VITE_API_BASE_URL` to its base URL including `/api`.
+
+For an existing owner with an earlier password, edit `OWNER_PASSWORD` in
+`backend/.env`, then run:
+
+```powershell
+npm run reset-owner --prefix backend
+```
+
+The command checks both configured identifiers, creates a missing owner or
+hashes the new password, enables the existing owner, and invalidates older
+owner sessions. If the configured identifiers conflict with another account,
+it stops. Server startup keeps the saved password.
+
+### Opening-stock conflicts and import limits
+
+Preview highlights any existing medicine and batch combination, regardless of
+file formatting. To increase an existing batch, explicitly select **Add to
+existing** on its row. A quarantined batch or mismatched expiry must be
+corrected separately. The import is atomic and confirmation stays disabled
+until all rows are valid or their eligible conflicts are approved.
+
+CSV and XLSX uploads are limited to 1 MB and 300 nonblank data rows per file.
+XLSX parsing uses local browser code in `workbookZip.js` and
+`workbookToCsv.js`, with native decompression and XML parsing.

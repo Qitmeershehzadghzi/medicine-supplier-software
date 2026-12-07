@@ -1,3 +1,5 @@
+import StaffWorkspace from './pages/StaffWorkspace';
+import { BusinessProfileProvider } from './context/BusinessProfile';
 import React from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AdminNavbar from './components/AdminNavbar';
@@ -23,12 +25,14 @@ function Workspace() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <BusinessProfileProvider>
+    <div className="workspace-app">
       <AdminNavbar />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <AdminDashboard />
+      <main >
+        {user.workspaceRole === 'owner' ? <AdminDashboard /> : <StaffWorkspace role={user.workspaceRole} /> }
       </main>
     </div>
+    </BusinessProfileProvider>
   );
 }
 

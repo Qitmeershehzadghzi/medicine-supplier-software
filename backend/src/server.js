@@ -1,11 +1,19 @@
 import express from 'express';
 import dotenv from 'dotenv';
+import { backendEnvPath } from './config/envPath.js';
+import { loginConfigMessage } from './config/loginConfig.js';
 import cors from 'cors';
 import morgan from 'morgan';
 import { connectDB } from './config/db.js';
 import { initRedis } from './services/cacheService.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
+import { startDailyBackups } from './services/backupService.js';
+import auditRoutes from './routes/auditRoutes.js';
+import businessRoutes from './routes/businessRoutes.js';
+import backupRoutes from './routes/backupRoutes.js';
+import importRoutes from './routes/importRoutes.js';
+import userRoutes from './routes/userRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import companyRoutes from './routes/companyRoutes.js';
 import medicineRoutes from './routes/medicineRoutes.js';
@@ -20,7 +28,16 @@ import deliveryRoutes from './routes/deliveryRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 
-dotenv.config();
+const environment = dotenv.config({ path: backendEnvPath, quiet: true });
+if (environment.error?.code === 'ENOENT' && !process.env.OWNER_EMAIL) {
+  console.warn('[Config] backend/.env was not found. Set the workspace owner credentials before signing in.');
+}
+if ((process.env.OWNER_PASSWORD || '').length < 12) {
+  console.warn('[Config] OWNER_PASSWORD must contain at least 12 characters to create or reset the owner.');
+}
+if ((process.env.JWT_SECRET || '').length < 32) {
+  console.warn('[Config] JWT_SECRET must contain at least 32 characters. Sign-in cannot issue a session.');
+}
 
 // ── Process-level crash guards: the server never dies silently ─────────────
 process.on('unhandledRejection', (reason) => {
@@ -51,12 +68,18 @@ if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
 }
 
 // ── Ensure Database & Owner Connection Middleware (Serverless-Safe) ─────────
+app.post('/api/auth/login', (_req, res, next) => {
+  const message = loginConfigMessage();
+  if (message) return res.status(503).json({ success: false, message });
+  return next();
+});
+
 app.use(async (req, res, next) => {
   try {
     await connectDB();
   } catch (err) {
     console.error('[DB Middleware Error]:', err.message);
-    return res.status(503).json({ success: false, message: 'Database unavailable' });
+    return res.status(503).json({ success: false, message: 'The backend could not connect to MongoDB. Check the configured database connection and try again.' });
   }
   return next();
 });
@@ -91,6 +114,11 @@ app.get('/api/health', (req, res) => {
 
 // ── API Routes ──────────────────────────────────────────────────────────────
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/imports', importRoutes);
+app.use('/api/backups', backupRoutes);
+app.use('/api/business-profile', businessRoutes);
+app.use('/api/audit', auditRoutes);
 app.use('/api/companies', companyRoutes);
 app.use('/api/medicines', medicineRoutes);
 app.use('/api/customers', customerRoutes);
@@ -113,6 +141,7 @@ if (!process.env.VERCEL) {
   const PORT = process.env.PORT || 5000;
 
   const server = app.listen(PORT, async () => {
+    startDailyBackups();
     console.log('═══════════════════════════════════════════════════════');
     console.log(`[Pharma Backend] Server running on port ${PORT}`);
     console.log(`[Pharma Backend] API Base: http://localhost:${PORT}/api`);

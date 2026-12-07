@@ -256,6 +256,9 @@ export default function FastBillingTerminal() {
         setSuccessMsg(`Invoice #${res.data.data.invoiceNumber} created successfully!`);
         setPrintedInvoice({
           ...res.data.data,
+          items: res.data.data.items.map(item => ({ ...item,
+            medicine: medicines.find(medicine => medicine._id === item.medicine) || item.medicine
+          })),
           customer: selectedCustomer
         });
         setIsPrintModalOpen(true);

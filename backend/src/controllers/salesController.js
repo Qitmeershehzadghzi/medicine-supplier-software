@@ -1,3 +1,5 @@
+import { recordAudit } from '../services/auditService.js';
+import { cancelInvoice } from '../services/invoiceCancellation.js';
 import { nonNegative, wholeQuantity, percentage, validatePayment, validateItems } from '../utils/billingValidation.js';
 import SalesBill from '../models/SalesBill.js';
 import Customer from '../models/Customer.js';
@@ -9,6 +11,14 @@ import { quantityToBoxes } from '../services/unitConversionService.js';
 import { withTransaction, withSession } from '../utils/withTransaction.js';
 import { generateDocumentNumber } from '../utils/documentNumber.js';
 import { PAYMENT_MODES, DELIVERY_STATUSES } from '../config/constants.js';
+
+function invoiceResponse(invoice, role) {
+  if (role === 'owner') return invoice;
+  const data = invoice.toObject();
+  delete data.totalProfit;
+  for (const item of data.items) delete item.unitCostBox;
+  return data;
+}
 
 const toDateFilter = (startDate, endDate) => {
   const range = {};
@@ -24,10 +34,10 @@ const toDateFilter = (startDate, endDate) => {
 export const getSalesBills = async (req, res, next) => {
   try {
     const { customerId, deliveryStatus, startDate, endDate, billerId } = req.query;
-    const query = {};
+    const query = req.user.workspaceRole === 'salesman' ? { biller: req.user._id } : {};
     if (customerId) query.customer = customerId;
     if (deliveryStatus) query.deliveryStatus = deliveryStatus;
-    if (billerId) query.biller = billerId;
+    if (billerId && req.user.workspaceRole === 'owner') query.biller = billerId;
     if (startDate || endDate) query.invoiceDate = toDateFilter(startDate, endDate);
 
     const bills = await SalesBill.find(query)
@@ -37,7 +47,7 @@ export const getSalesBills = async (req, res, next) => {
       .populate('items.medicine', 'brandName genericFormula packaging')
       .sort({ invoiceDate: -1 });
 
-    res.json({ success: true, data: bills });
+    res.json({ success: true, data: bills.map(bill => invoiceResponse(bill, req.user.workspaceRole)) });
   } catch (error) {
     next(error);
   }
@@ -45,14 +55,16 @@ export const getSalesBills = async (req, res, next) => {
 
 export const getSalesBillById = async (req, res, next) => {
   try {
-    const bill = await SalesBill.findById(req.params.id)
+    const filter = { _id: req.params.id };
+    if (req.user.workspaceRole === 'salesman') filter.biller = req.user._id;
+    const bill = await SalesBill.findOne(filter)
       .populate('customer')
       .populate('biller', 'name username')
       .populate('deliveryBoy', 'name phone')
       .populate('items.medicine');
 
     if (!bill) return res.status(404).json({ success: false, message: 'Sales invoice not found' });
-    res.json({ success: true, data: bill });
+    res.json({ success: true, data: invoiceResponse(bill, req.user.workspaceRole) });
   } catch (error) {
     next(error);
   }
@@ -224,6 +236,7 @@ export const createSalesBill = async (req, res, next) => {
         });
       }
 
+      await recordAudit({ actor: req.user._id, action: 'created', entity: 'invoice', entityId: salesBill._id, after: salesBill.toObject() }, session);
       return { salesBill, creditWarning, itemCount: processedItems.length };
     });
 
@@ -231,7 +244,7 @@ export const createSalesBill = async (req, res, next) => {
       success: true,
       message: 'Sales invoice generated successfully',
       creditWarning: result.creditWarning,
-      data: result.salesBill
+      data: invoiceResponse(result.salesBill, req.user.workspaceRole)
     });
   } catch (error) {
     if (error.statusCode) {
@@ -243,3 +256,13 @@ export const createSalesBill = async (req, res, next) => {
     next(error);
   }
 };
+
+export async function cancelSalesBill(req, res, next) {
+  try {
+    const data = await cancelInvoice(req.params.id, req.body?.reason, req.user._id);
+    res.json({ success: true, data });
+  } catch (error) {
+    if (error.nextStep) return res.status(error.statusCode).json({ success: false, message: error.message, nextStep: error.nextStep });
+    return next(error);
+  }
+}

@@ -15,6 +15,10 @@ export const connectTestDb = async (dbName) => {
     dbName: isolatedName,
     serverSelectionTimeoutMS: 3000
   });
+  if (process.env.TEST_MONGO_URI && !/ReplicaSetWithPrimary|Sharded/i.test(mongoose.connection.getClient().topology.description.type)) {
+    await mongoose.disconnect();
+    throw new Error('TEST_MONGO_URI must point to a writable replica set or sharded deployment.');
+  }
   ownedTestDatabase = isolatedName;
   return mongoose.connection;
 };

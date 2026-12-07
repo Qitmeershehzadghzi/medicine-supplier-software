@@ -1,3 +1,4 @@
+import { createAudited, updateAudited } from '../services/auditService.js';
 import Company from '../models/Company.js';
 import { getCache, setCache, deleteCache } from '../services/cacheService.js';
 
@@ -40,7 +41,7 @@ export const createCompany = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Company with this name already exists' });
     }
 
-    const company = await Company.create({
+    const company = await createAudited(Company, {
       name: trimmedName,
       code: code ? code.toUpperCase() : trimmedName.substring(0, 4).toUpperCase(),
       contactPerson,
@@ -50,7 +51,7 @@ export const createCompany = async (req, res, next) => {
       ntnCnic: ntnCnic?.toString().trim() || '',
       paymentTerms: paymentTerms || 'credit',
       paymentTermsDays: Number(paymentTermsDays) || 30
-    });
+    }, req.user._id, 'company');
 
     await deleteCache('companies:*');
     res.status(201).json({ success: true, data: company });
@@ -61,7 +62,9 @@ export const createCompany = async (req, res, next) => {
 
 export const updateCompany = async (req, res, next) => {
   try {
-    const company = await Company.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const fields = Object.fromEntries(Object.entries(req.body).filter(([key]) =>
+      !['currentBalance', '_id'].includes(key) && !key.startsWith(String.fromCharCode(36)) && !key.includes('.')));
+    const company = await updateAudited(Company, req.params.id, fields, req.user._id, 'company');
     if (!company) return res.status(404).json({ success: false, message: 'Company not found' });
 
     await deleteCache('companies:*');

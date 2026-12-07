@@ -1,3 +1,4 @@
+import { recordAudit } from '../services/auditService.js';
 import StockAdjustment from '../models/StockAdjustment.js';
 import { withTransaction } from '../utils/withTransaction.js';
 import BatchStock from '../models/BatchStock.js';
@@ -119,8 +120,10 @@ export const adjustDamagedStock = async (req, res, next) => {
     }
 
     const { batch, lossAmount } = await withTransaction(async session => {
+      const before = await BatchStock.findById(batchStockId).session(session).lean();
       const result = await recordDamagedStock(batchStockId, Number(damagedBoxes), reason, session);
       await StockAdjustment.create([{ batchStock: batchStockId, medicine: result.batch.medicine, boxes: Number(damagedBoxes), lossAmount: result.lossAmount, reason: reason || 'Damage / leakage', recordedBy: req.user._id }], { session });
+      await recordAudit({ actor: req.user._id, action: 'edited', entity: 'batch', entityId: batchStockId, reason, before, after: result.batch.toObject() }, session);
       return result;
     });
 

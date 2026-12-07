@@ -47,6 +47,11 @@ export const errorHandler = (err, req, res, next) => {
     message = 'Session expired, please log in again';
   }
 
+  if (err.type === 'entity.too.large' && req.path.startsWith('/api/imports/')) {
+    statusCode = 413;
+    message = 'This import request is too large. Split the file into smaller files of up to 1 MB and 300 data rows.';
+  }
+
   // Body parsing errors (malformed JSON)
   if (err.type === 'entity.parse.failed') {
     statusCode = 400;

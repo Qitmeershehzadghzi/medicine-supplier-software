@@ -1,0 +1,23 @@
+services:
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--replSet", "pharma-test", "--bind_ip_all", "--port", "27019"]
+    ports:
+      - "127.0.0.1:27019:27019"
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --port
+        - "27019"
+        - --quiet
+        - --eval
+        - 'try { if (!db.hello().isWritablePrimary) { try { rs.status() } catch (e) { if (e.code === 94) rs.initiate({_id:"pharma-test",members:[{_id:0,host:"localhost:27019"}]}); else throw e; } quit(1); } } catch (e) { print(e); quit(1); }'
+      interval: 3s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - mongo-phase1-tests:/data/db
+
+volumes:
+  mongo-phase1-tests:

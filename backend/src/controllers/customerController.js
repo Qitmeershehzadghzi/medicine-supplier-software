@@ -1,3 +1,4 @@
+import { createAudited, updateAudited } from '../services/auditService.js';
 import Customer from '../models/Customer.js';
 import SalesBill from '../models/SalesBill.js';
 import { getCache, setCache, deleteCache } from '../services/cacheService.js';
@@ -39,7 +40,7 @@ export const getCustomerById = async (req, res, next) => {
       customer: customer._id,
       paymentMode: 'credit',
       creditAmount: { $gt: 0 }
-    }).sort({ invoiceDate: -1 }).limit(10);
+    }).select(req.user.workspaceRole === 'owner' ? '' : '-totalProfit -items.unitCostBox').sort({ invoiceDate: -1 }).limit(10);
 
     res.json({
       success: true,
@@ -80,7 +81,7 @@ export const createCustomer = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Store name, phone, address, and route area are all required' });
     }
 
-    const customer = await Customer.create({
+    const customer = await createAudited(Customer, {
       storeName: storeNameValue,
       ownerName: ownerName?.toString().trim() || '',
       phone: phoneValue,
@@ -92,7 +93,7 @@ export const createCustomer = async (req, res, next) => {
       creditLimit: Number(creditLimit) || 50000,
       creditDays: Number(creditDays) || 15,
       paymentTerms: paymentTerms || 'credit'
-    });
+    }, req.user._id, 'store');
 
     await deleteCache('customers:*');
     res.status(201).json({ success: true, data: customer });
@@ -103,7 +104,9 @@ export const createCustomer = async (req, res, next) => {
 
 export const updateCustomer = async (req, res, next) => {
   try {
-    const customer = await Customer.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const fields = Object.fromEntries(Object.entries(req.body).filter(([key]) =>
+      !['currentBalance', '_id'].includes(key) && !key.startsWith(String.fromCharCode(36)) && !key.includes('.')));
+    const customer = await updateAudited(Customer, req.params.id, fields, req.user._id, 'store');
     if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
 
     await deleteCache('customers:*');

@@ -10,6 +10,7 @@ try {
   await connectTestDb('pharma_test_fefo');
   dbReady = true;
 } catch (err) {
+  if (process.env.TEST_MONGO_URI) throw err;
   console.error(`[test] MongoDB not reachable - FEFO integration suite SKIPPED (${err.message})`);
 }
 

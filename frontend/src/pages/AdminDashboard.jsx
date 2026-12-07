@@ -1,3 +1,10 @@
+import WorkspaceLayout from '../components/WorkspaceLayout';
+import { LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList } from 'lucide-react';
+import AuditLog from '../components/AuditLog';
+import StaffAccounts from '../components/StaffAccounts';
+import BusinessSettings from '../components/BusinessSettings';
+import Backups from '../components/Backups';
+import DataImport from '../components/DataImport';
 import ExpiryAlerts from '../components/ExpiryAlerts';
 import FastBillingTerminal from './FastBillingTerminal';
 import WarehouseDashboard from './WarehouseDashboard';
@@ -7,30 +14,35 @@ import Returns from '../components/Returns';
 import Operations from '../components/Operations';
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
-import { 
-  Building2, 
-  TrendingUp, 
-  DollarSign, 
-  CreditCard, 
-  Clock, 
-  AlertTriangle, 
-  Plus, 
-  Users, 
-  ShoppingBag, 
-  Receipt, 
-  FileText, 
-  Boxes, 
-  ShieldCheck, 
-  CheckCircle2, 
-  Phone, 
+import {
+  Building2,
+  TrendingUp,
+  DollarSign,
+  CreditCard,
+  Clock,
+  AlertTriangle,
+  Plus,
+  Users,
+  ShoppingBag,
+  Receipt,
+  FileText,
+  Boxes,
+  ShieldCheck,
+  CheckCircle2,
+  Phone,
   BarChart3,
   Pill,
-  Sparkles,
-  ArrowRight,
-  HelpCircle,
   Warehouse,
   Truck
 } from 'lucide-react';
+
+const workspaceGroups = [
+  { label: 'Workspace', sections: [['overview', 'Overview', LayoutDashboard], ['billing', 'Fast Billing', Receipt], ['sales', 'Sales & Invoices', FileText], ['purchases', 'Purchases', ShoppingBag]] },
+  { label: 'Inventory', sections: [['inventory', 'Stock & Reorder', Boxes], ['expiry', 'Expiry Alerts', Clock], ['warehouse', 'Stock & Dispatch', Warehouse], ['delivery', 'Delivery & Collections', Truck], ['returns', 'Returns & Claims', RotateCcw]] },
+  { label: 'Directory', sections: [['master_company', 'Companies', Building2], ['master_medicine', 'Medicines', Pill], ['master_store', 'Medical Stores', Store]] },
+  { label: 'Finance', sections: [['statements', 'Party Statements', BookOpen], ['aging', 'Credit Aging', CreditCard], ['expenses', 'Expenses', DollarSign], ['fast_slow', 'Stock Movement', BarChart3], ['profit', 'Profit & Loss', TrendingUp]] },
+  { label: 'Administration', sections: [['import', 'Import Data', Upload], ['settings', 'Business Settings', Settings], ['users', 'Staff Accounts', Users], ['audit', 'Audit Log', ClipboardList]] }
+];
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -44,6 +56,7 @@ export default function AdminDashboard() {
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   // Payment Form modal
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -96,6 +109,7 @@ export default function AdminDashboard() {
 
   const fetchDashboardData = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [sumRes, salesRes, fsRes, ageRes, compRes, custRes, medRes, expRes] = await Promise.all([
         api.get('/reports/dashboard-summary'),
@@ -117,7 +131,7 @@ export default function AdminDashboard() {
       if (medRes.data.success) setMedicines(medRes.data.data);
       if (expRes.data.success) setExpenses(expRes.data.data.expenses || []);
     } catch (err) {
-      setMsg(err.response?.data?.message || 'Dashboard could not load. Check the connection and try again.');
+      setLoadError(err.response?.data?.message || 'Could not load workspace data. Check the backend connection and retry.');
     } finally {
       setLoading(false);
     }
@@ -257,37 +271,11 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="space-y-6">
-      
-      <nav aria-label="Workspace sections" className="flex flex-wrap gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-2">
-        {[
-          ['overview', 'Overview'],
-          ['master_company', 'Companies'],
-          ['master_medicine', 'Medicines'],
-          ['master_store', 'Medical Stores'],
-          ['purchases', 'Purchases'],
-          ['inventory', 'Stock & Reorder'],
-          ['expiry', 'Expiry Alerts'],
-          ['warehouse', 'Stock Adjustments & Dispatch'],
-          ['sales', 'Sales & Invoices'],
-          ['billing', 'Fast Billing'],
-          ['delivery', 'Delivery & Collections'],
-          ['returns', 'Returns & Claims'],
-          ['statements', 'Party Statements'],
-          ['aging', 'Credit Aging'],
-          ['expenses', 'Expenses'],
-          ['fast_slow', 'Stock Movement'],
-          ['profit', 'Profit & Loss']
-        ].map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={activeTab === key}
-            onClick={() => { setInitialStoreId(''); setActiveTab(key); }}
-            className={`rounded-xl px-4 py-2 text-sm font-medium ${activeTab === key ? 'bg-purple-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>
-            {label}
-          </button>
-        ))}
-      </nav>
+    <WorkspaceLayout groups={workspaceGroups} active={activeTab}
+      onSelect={key => { setInitialStoreId(''); setActiveTab(key); }}
+      action={activeTab !== 'billing' ? { key: 'billing', label: 'New invoice' } : null}>
 
-      {['inventory', 'purchases', 'sales', 'statements'].includes(activeTab) && <Operations key={activeTab} mode={activeTab} initialStoreId={activeTab === 'sales' ? initialStoreId : ''} companies={companies} customers={customers} medicines={medicines} onSaved={fetchDashboardData} />}
+      {['inventory', 'purchases', 'sales', 'statements'].includes(activeTab) && <Operations key={activeTab} mode={activeTab} initialStoreId={activeTab === 'sales' ? initialStoreId : ''} companies={companies} customers={customers} medicines={medicines} onSaved={fetchDashboardData} canCancel={activeTab === 'sales'} />}
       {activeTab === 'billing' && <FastBillingTerminal />}
       {activeTab === 'warehouse' && <WarehouseDashboard />}
       {activeTab === 'expiry' && <ExpiryAlerts />}
@@ -295,6 +283,18 @@ export default function AdminDashboard() {
       {activeTab === 'returns' && <Returns customers={customers} companies={companies} onSaved={fetchDashboardData} />}
       {activeTab === 'profit' && <ProfitReport />}
 
+      {activeTab === 'audit' && <AuditLog />}
+      {activeTab === 'users' && <StaffAccounts />}
+      {activeTab === 'settings' && <BusinessSettings />}
+      {activeTab === 'import' && <DataImport onSaved={fetchDashboardData} />}
+
+      {activeTab === 'overview' && loading && !summary && <p role="status" className="text-slate-300">Loading overview…</p>}
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-700/60 bg-red-950/40 p-3 text-sm text-red-200">
+          <span>{loadError}</span>
+          <button type="button" onClick={fetchDashboardData} className="font-semibold underline" disabled={loading}>Retry</button>
+        </div>
+      )}
       {msg && (
         <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-400 font-medium flex items-center justify-between">
           <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {msg}</span>
@@ -314,137 +314,26 @@ export default function AdminDashboard() {
       {activeTab === 'overview' && summary && (
         <div className="space-y-6">
 
-          {/* 🌟 STEP-BY-STEP QUICK START GUIDE BANNER */}
-          <div className="bg-gradient-to-r from-purple-950/70 via-slate-900 to-indigo-950/70 border border-purple-800/40 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-2xl bg-purple-600/30 border border-purple-500/40 flex items-center justify-center text-purple-300">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-black text-white flex items-center gap-2">
-                    🚀 Kaam Shuru Karne Ka Asaan Tareeqa (Step-by-Step Guide)
-                  </h2>
-                  <p className="text-xs text-slate-300">
-                    Naya business setup karne ke liye yeh 5 asaan steps follow karein:
-                  </p>
-                </div>
-              </div>
-              <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                Setup Wizard Active
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2">
-              <button
-                onClick={() => setActiveTab('master_company')}
-                className="bg-slate-950/80 hover:bg-amber-950/40 border border-slate-800 hover:border-amber-600/50 p-3.5 rounded-2xl text-left transition group"
-              >
-                <div className="flex items-center justify-between text-amber-400 font-bold text-xs mb-1">
-                  <span>Step 1</span>
-                  <Building2 className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-white group-hover:text-amber-300">1. Pharma Company</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">GSK, Getz, Searle register karein ({companies.length})</p>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              ['Sales today', summary.todaySales, 'sales', TrendingUp, summary.todayInvoicesCount + ' invoices'],
+              ['Profit today', summary.todayProfit, 'profit', DollarSign, 'View profit report'],
+              ['Receivables', summary.totalReceivables, 'aging', CreditCard, 'View store balances'],
+              ['Stock value', summary.totalInventoryValue, 'inventory', Boxes, (summary.totalInventoryBoxes ?? 0).toLocaleString() + ' boxes']
+            ].map(([label, value, tab, Icon, detail]) => (
+              <button type="button" key={label} onClick={() => setActiveTab(tab)} className="overview-card">
+                <span className="overview-card-label">{label}<Icon size={17} aria-hidden="true" /></span>
+                <strong>{value == null ? '—' : 'Rs ' + value.toLocaleString()}</strong>
+                <span>{detail}</span>
               </button>
-
-              <button
-                onClick={() => setActiveTab('master_medicine')}
-                className="bg-slate-950/80 hover:bg-cyan-950/40 border border-slate-800 hover:border-cyan-600/50 p-3.5 rounded-2xl text-left transition group"
-              >
-                <div className="flex items-center justify-between text-cyan-400 font-bold text-xs mb-1">
-                  <span>Step 2</span>
-                  <Pill className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-white group-hover:text-cyan-300">2. Medicine Master</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Panadol, Augmentin etc add karein ({medicines.length})</p>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('master_store')}
-                className="bg-slate-950/80 hover:bg-emerald-950/40 border border-slate-800 hover:border-emerald-600/50 p-3.5 rounded-2xl text-left transition group"
-              >
-                <div className="flex items-center justify-between text-emerald-400 font-bold text-xs mb-1">
-                  <span>Step 3</span>
-                  <ShoppingBag className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-white group-hover:text-emerald-300">3. Medical Store</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Pharmacies & routes register karein ({customers.length})</p>
-              </button>
-
-              <button type="button" onClick={() => setActiveTab('purchases')}
-                className="bg-slate-950/80 hover:bg-amber-950/40 border border-slate-800 hover:border-amber-600/50 p-3.5 rounded-2xl text-left transition group"
-              >
-                <div className="flex items-center justify-between text-amber-400 font-bold text-xs mb-1">
-                  <span>Step 4</span>
-                  <Warehouse className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-white group-hover:text-amber-300">4. Inward Stock ↗</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Purchases mein batch enter karein</p>
-              </button>
-
-              <button type="button" onClick={() => setActiveTab('billing')}
-                className="bg-slate-950/80 hover:bg-emerald-950/40 border border-slate-800 hover:border-emerald-600/50 p-3.5 rounded-2xl text-left transition group"
-              >
-                <div className="flex items-center justify-between text-emerald-400 font-bold text-xs mb-1">
-                  <span>Step 5</span>
-                  <Receipt className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-bold text-white group-hover:text-emerald-300">5. Start Billing ↗</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Fast Billing par invoice print karein</p>
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-              <span className="text-xs font-bold uppercase text-slate-400 flex items-center justify-between">
-                Today Sales <TrendingUp className="w-4 h-4 text-teal-400" />
-              </span>
-              <p className="text-2xl font-black text-white font-mono mt-1">
-                Rs. {summary.todaySales?.toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">{summary.todayInvoicesCount} wholesale bills</p>
-            </div>
-
-            <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-              <span className="text-xs font-bold uppercase text-emerald-400 flex items-center justify-between">
-                Today Net Profit <DollarSign className="w-4 h-4 text-emerald-400" />
-              </span>
-              <p className="text-2xl font-black text-emerald-400 font-mono mt-1">
-                Rs. {summary.todayProfit?.toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Margin: {summary.todaySales > 0 ? ((summary.todayProfit / summary.todaySales) * 100).toFixed(1) : 0}%
-              </p>
-            </div>
-
-            <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-              <span className="text-xs font-bold uppercase text-amber-400 flex items-center justify-between">
-                Market Receivables <CreditCard className="w-4 h-4 text-amber-400" />
-              </span>
-              <p className="text-2xl font-black text-amber-300 font-mono mt-1">
-                Rs. {summary.totalReceivables?.toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">Total pending store khata</p>
-            </div>
-
-            <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-              <span className="text-xs font-bold uppercase text-blue-400 flex items-center justify-between">
-                Stock Valuation <Boxes className="w-4 h-4 text-blue-400" />
-              </span>
-              <p className="text-2xl font-black text-blue-300 font-mono mt-1">
-                Rs. {summary.totalInventoryValue?.toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">{summary.totalInventoryBoxes?.toLocaleString()} whole boxes in godown</p>
-            </div>
+            ))}
           </div>
 
           {dailySales && (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-teal-400" /> Recent Sales Invoices & Profit Margins
+                  <BarChart3 className="w-4 h-4 text-teal-400" /> Recent invoices
                 </h3>
                 <span className="text-xs font-mono text-emerald-400 font-bold">
                   Total Profit: Rs. {dailySales.summary?.totalProfit?.toLocaleString()} ({dailySales.summary?.profitMargin})
@@ -497,6 +386,8 @@ export default function AdminDashboard() {
           )}
         </div>
       )}
+
+      {activeTab === 'overview' && <Backups />}
 
       {/* TAB 2: MEDICINES MASTER */}
       {activeTab === 'master_medicine' && (
@@ -1284,6 +1175,6 @@ export default function AdminDashboard() {
         </div>
       )}
 
-    </div>
+    </WorkspaceLayout>
   );
 }

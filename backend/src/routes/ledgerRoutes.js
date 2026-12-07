@@ -1,3 +1,4 @@
+import { authorize } from '../middleware/workspaceRoles.js';
 import express from 'express';
 import {
   getCustomerLedger,
@@ -12,10 +13,10 @@ const router = express.Router();
 
 router.use(protect);
 
-router.get('/customer/:customerId', getCustomerLedger);
-router.get('/company/:companyId', getCompanyLedger);
-router.get('/aging', getAgingReport);
-router.post('/customer-payment', recordCustomerPayment);
-router.post('/company-payment', recordCompanyPayment);
+router.get('/customer/:customerId', authorize(), getCustomerLedger);
+router.get('/company/:companyId', authorize(), getCompanyLedger);
+router.get('/aging', authorize(), getAgingReport);
+router.post('/customer-payment', authorize('operator'), recordCustomerPayment);
+router.post('/company-payment', authorize('operator'), recordCompanyPayment);
 
 export default router;

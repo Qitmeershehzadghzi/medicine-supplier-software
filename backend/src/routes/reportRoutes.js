@@ -1,3 +1,4 @@
+import { authorize } from '../middleware/workspaceRoles.js';
 import express from 'express';
 import {
   getDashboardSummary,
@@ -8,8 +9,8 @@ import { protect } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-router.get('/dashboard-summary', protect, getDashboardSummary);
-router.get('/daily-sales', protect, getDailySalesReport);
-router.get('/fast-slow-moving', protect, getFastSlowMovingReport);
+router.get('/dashboard-summary', protect, authorize(), getDashboardSummary);
+router.get('/daily-sales', protect, authorize(), getDailySalesReport);
+router.get('/fast-slow-moving', protect, authorize(), getFastSlowMovingReport);
 
 export default router;
