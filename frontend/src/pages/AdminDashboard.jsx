@@ -1,3 +1,10 @@
+import ExpiryAlerts from '../components/ExpiryAlerts';
+import FastBillingTerminal from './FastBillingTerminal';
+import WarehouseDashboard from './WarehouseDashboard';
+import DeliveryDashboard from './DeliveryDashboard';
+import ProfitReport from '../components/ProfitReport';
+import Returns from '../components/Returns';
+import Operations from '../components/Operations';
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { 
@@ -40,7 +47,8 @@ export default function AdminDashboard() {
 
   // Payment Form modal
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [paymentType, setPaymentType] = useState('customer');
+  const [paymentPending, setPaymentPending] = useState(false);
+  const [initialStoreId, setInitialStoreId] = useState('');
   const [selectedPartyId, setSelectedPartyId] = useState('');
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('cash');
@@ -109,7 +117,7 @@ export default function AdminDashboard() {
       if (medRes.data.success) setMedicines(medRes.data.data);
       if (expRes.data.success) setExpenses(expRes.data.data.expenses || []);
     } catch (err) {
-      console.error(err);
+      setMsg(err.response?.data?.message || 'Dashboard could not load. Check the connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -228,22 +236,15 @@ export default function AdminDashboard() {
 
   const handleRecordPayment = async (e) => {
     e.preventDefault();
+    if (paymentPending) return;
+    setPaymentPending(true);
     try {
-      if (paymentType === 'customer') {
-        await api.post('/ledgers/customer-payment', {
-          customerId: selectedPartyId,
-          amount: Number(payAmount),
-          paymentMethod: payMethod,
-          description: payNotes
-        });
-      } else {
-        await api.post('/ledgers/company-payment', {
-          companyId: selectedPartyId,
-          amount: Number(payAmount),
-          paymentMethod: payMethod,
-          description: payNotes
-        });
-      }
+      await api.post('/ledgers/customer-payment', {
+        customerId: selectedPartyId,
+        amount: Number(payAmount),
+        paymentMethod: payMethod,
+        description: payNotes
+      });
 
       setMsg('Payment transaction posted to ledger successfully!');
       setShowPaymentModal(false);
@@ -258,65 +259,41 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-6">
       
-      {/* Tab Navigation */}
-      <div className="flex bg-slate-900 p-2 rounded-2xl border border-slate-800 space-x-2 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('overview')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-            activeTab === 'overview' ? 'bg-purple-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <TrendingUp className="w-3.5 h-3.5" /> Overview & Profit
-        </button>
-        <button
-          onClick={() => setActiveTab('master_company')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-            activeTab === 'master_company' ? 'bg-amber-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Building2 className="w-3.5 h-3.5" /> 1. Companies ({companies.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('master_medicine')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-            activeTab === 'master_medicine' ? 'bg-cyan-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Pill className="w-3.5 h-3.5" /> 2. Medicines ({medicines.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('master_store')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-            activeTab === 'master_store' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <ShoppingBag className="w-3.5 h-3.5" /> 3. Medical Stores ({customers.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('aging')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-            activeTab === 'aging' ? 'bg-red-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Clock className="w-3.5 h-3.5" /> Udhaar & Aging Recovery
-        </button>
-        <button
-          onClick={() => setActiveTab('fast_slow')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-            activeTab === 'fast_slow' ? 'bg-teal-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <BarChart3 className="w-3.5 h-3.5" /> Fast vs Slow Moving
-        </button>
-        <button
-          onClick={() => setActiveTab('expenses')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-            activeTab === 'expenses' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Receipt className="w-3.5 h-3.5" /> Daily Expenses
-        </button>
-      </div>
+      <nav aria-label="Workspace sections" className="flex flex-wrap gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-2">
+        {[
+          ['overview', 'Overview'],
+          ['master_company', 'Companies'],
+          ['master_medicine', 'Medicines'],
+          ['master_store', 'Medical Stores'],
+          ['purchases', 'Purchases'],
+          ['inventory', 'Stock & Reorder'],
+          ['expiry', 'Expiry Alerts'],
+          ['warehouse', 'Stock Adjustments & Dispatch'],
+          ['sales', 'Sales & Invoices'],
+          ['billing', 'Fast Billing'],
+          ['delivery', 'Delivery & Collections'],
+          ['returns', 'Returns & Claims'],
+          ['statements', 'Party Statements'],
+          ['aging', 'Credit Aging'],
+          ['expenses', 'Expenses'],
+          ['fast_slow', 'Stock Movement'],
+          ['profit', 'Profit & Loss']
+        ].map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={activeTab === key}
+            onClick={() => { setInitialStoreId(''); setActiveTab(key); }}
+            className={`rounded-xl px-4 py-2 text-sm font-medium ${activeTab === key ? 'bg-purple-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {['inventory', 'purchases', 'sales', 'statements'].includes(activeTab) && <Operations key={activeTab} mode={activeTab} initialStoreId={activeTab === 'sales' ? initialStoreId : ''} companies={companies} customers={customers} medicines={medicines} onSaved={fetchDashboardData} />}
+      {activeTab === 'billing' && <FastBillingTerminal />}
+      {activeTab === 'warehouse' && <WarehouseDashboard />}
+      {activeTab === 'expiry' && <ExpiryAlerts />}
+      {activeTab === 'delivery' && <DeliveryDashboard />}
+      {activeTab === 'returns' && <Returns customers={customers} companies={companies} onSaved={fetchDashboardData} />}
+      {activeTab === 'profit' && <ProfitReport />}
 
       {msg && (
         <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-400 font-medium flex items-center justify-between">
@@ -326,6 +303,14 @@ export default function AdminDashboard() {
       )}
 
       {/* TAB 1: EXECUTIVE OVERVIEW */}
+      {activeTab === 'overview' && summary && (summary.nearExpiryCount > 0 || summary.expiredCount > 0) && (
+        <button type="button" onClick={() => setActiveTab('expiry')}
+          className="flex w-full items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-950/40 p-4 text-left text-amber-200">
+          <AlertTriangle className="h-5 w-5 shrink-0" />
+          <span>{summary.expiredCount} expired batches and {summary.nearExpiryCount} expiring within 30 days. View expiry dates.</span>
+        </button>
+      )}
+
       {activeTab === 'overview' && summary && (
         <div className="space-y-6">
 
@@ -387,10 +372,7 @@ export default function AdminDashboard() {
                 <p className="text-[10px] text-slate-400 mt-0.5">Pharmacies & routes register karein ({customers.length})</p>
               </button>
 
-              <a
-                href="http://localhost:5176"
-                target="_blank"
-                rel="noreferrer"
+              <button type="button" onClick={() => setActiveTab('purchases')}
                 className="bg-slate-950/80 hover:bg-amber-950/40 border border-slate-800 hover:border-amber-600/50 p-3.5 rounded-2xl text-left transition group"
               >
                 <div className="flex items-center justify-between text-amber-400 font-bold text-xs mb-1">
@@ -398,13 +380,10 @@ export default function AdminDashboard() {
                   <Warehouse className="w-4 h-4" />
                 </div>
                 <p className="text-xs font-bold text-white group-hover:text-amber-300">4. Inward Stock ↗</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Warehouse portal par batch enter karein</p>
-              </a>
+                <p className="text-[10px] text-slate-400 mt-0.5">Purchases mein batch enter karein</p>
+              </button>
 
-              <a
-                href="http://localhost:5175"
-                target="_blank"
-                rel="noreferrer"
+              <button type="button" onClick={() => setActiveTab('billing')}
                 className="bg-slate-950/80 hover:bg-emerald-950/40 border border-slate-800 hover:border-emerald-600/50 p-3.5 rounded-2xl text-left transition group"
               >
                 <div className="flex items-center justify-between text-emerald-400 font-bold text-xs mb-1">
@@ -412,8 +391,8 @@ export default function AdminDashboard() {
                   <Receipt className="w-4 h-4" />
                 </div>
                 <p className="text-xs font-bold text-white group-hover:text-emerald-300">5. Start Billing ↗</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Biller POS par invoice print karein</p>
-              </a>
+                <p className="text-[10px] text-slate-400 mt-0.5">Fast Billing par invoice print karein</p>
+              </button>
             </div>
           </div>
 
@@ -474,7 +453,7 @@ export default function AdminDashboard() {
 
               {dailySales.bills?.length === 0 ? (
                 <div className="text-center py-8 text-slate-500 text-xs">
-                  No sales invoices generated yet. Use Biller POS (Port 5175) to start creating wholesale bills.
+                  No sales invoices generated yet. Use Fast Billing to start creating wholesale bills.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -930,6 +909,7 @@ export default function AdminDashboard() {
                       <th className="py-2.5 px-3">Route</th>
                       <th className="py-2.5 px-3 text-right">Current Udhaar</th>
                       <th className="py-2.5 px-3 text-right">Credit Limit</th>
+                      <th className="py-2.5 px-3">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-mono">
@@ -945,6 +925,18 @@ export default function AdminDashboard() {
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-emerald-400">
                           Rs. {c.creditLimit?.toLocaleString()} ({c.creditDays}d)
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="flex flex-wrap gap-3">
+                            <button type="button" className="text-teal-300 hover:underline"
+                              onClick={() => { setInitialStoreId(c._id); setActiveTab('sales'); }}>
+                              New invoice
+                            </button>
+                            <button type="button" className="text-purple-300 hover:underline"
+                              onClick={() => { setSelectedPartyId(c._id); setShowPaymentModal(true); }}>
+                              Receive payment
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -993,7 +985,7 @@ export default function AdminDashboard() {
               </h3>
               <button
                 onClick={() => {
-                  setPaymentType('customer');
+                  setSelectedPartyId('');
                   setShowPaymentModal(true);
                 }}
                 className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md"
@@ -1237,6 +1229,8 @@ export default function AdminDashboard() {
                 <input
                   type="number"
                   required
+                  min="0.01"
+                  step="0.01"
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
                   placeholder="Rs. 10,000"
@@ -1272,15 +1266,17 @@ export default function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowPaymentModal(false)}
+                  disabled={paymentPending}
                   className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
+                  disabled={paymentPending}
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-lg shadow-emerald-600/20"
                 >
-                  Post Payment to Ledger
+                  {paymentPending ? 'Posting payment…' : 'Post Payment to Ledger'}
                 </button>
               </div>
             </form>

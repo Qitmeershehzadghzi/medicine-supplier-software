@@ -1,3 +1,4 @@
+import { nonNegative, wholeQuantity, percentage, validatePayment, validateItems } from '../utils/billingValidation.js';
 import SalesBill from '../models/SalesBill.js';
 import Customer from '../models/Customer.js';
 import Medicine from '../models/Medicine.js';
@@ -64,23 +65,27 @@ export const createSalesBill = async (req, res, next) => {
       items, // array: [{ medicineId, manualBatchId, boxes, bonusBoxes, tpPriceBox, discountPercent }]
       paymentMode = PAYMENT_MODES.CREDIT,
       paidAmount = 0,
-      deliveryBoyId = null,
       notes = ''
     } = req.body;
 
+    validateItems(items);
+    validatePayment(paymentMode, paidAmount, Infinity);
     if (!items || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Invoice must contain at least one medicine' });
     }
 
     const customer = await Customer.findById(customerId);
-    if (!customer) {
+    if (!customer || !customer.isActive) {
       return res.status(404).json({ success: false, message: 'Medical store / customer not found' });
     }
 
     // Pre-validate medicines + whole-box quantities before touching stock/ledger
     for (const item of items) {
+      wholeQuantity(item.bonusBoxes, 'Bonus boxes');
+      percentage(item.discountPercent);
+      if (item.tpPriceBox != null) nonNegative(item.tpPriceBox, 'Sale price');
       const medicine = await Medicine.findById(item.medicineId);
-      if (!medicine) {
+      if (!medicine || !medicine.isActive) {
         return res.status(400).json({ success: false, message: `Medicine ${item.medicineId} not found` });
       }
       const billableBoxes = quantityToBoxes({ boxes: item.boxes }, medicine.packaging);
@@ -133,9 +138,9 @@ export const createSalesBill = async (req, res, next) => {
           const takeBillable = Math.min(alloc.allocatedBoxes, billableLeft);
           const takeBonus = Math.min(alloc.allocatedBoxes - takeBillable, bonusLeft);
 
-          const tpPerBox = Number(item.tpPriceBox) || alloc.tpPriceBox || medicine.pricing.tpPerBox;
+          const tpPerBox = Number(item.tpPriceBox ?? alloc.tpPriceBox ?? medicine.pricing.tpPerBox);
           const mrpPerBox = alloc.mrpPriceBox || medicine.pricing.mrpPerBox;
-          const costPerBox = alloc.costPriceBox || medicine.pricing.costPerBox;
+          const costPerBox = alloc.costPriceBox ?? medicine.pricing.costPerBox;
 
           const grossLine = takeBillable * tpPerBox;
           const discPercent = Number(item.discountPercent) || 0;
@@ -168,7 +173,9 @@ export const createSalesBill = async (req, res, next) => {
         }
       }
 
-      const netAmount = Math.round((calculatedGross - calculatedDiscount) * 100) / 100;
+      const netAmount = Math.round(processedItems.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100;
+      calculatedDiscount = calculatedGross - netAmount;
+      validatePayment(paymentMode, paidAmount, netAmount);
       const numericPaid = Number(paidAmount) || 0;
       const creditAmount = paymentMode === PAYMENT_MODES.CASH
         ? 0
@@ -197,14 +204,13 @@ export const createSalesBill = async (req, res, next) => {
         paymentMode,
         paidAmount: paymentMode === PAYMENT_MODES.CASH ? netAmount : numericPaid,
         creditAmount,
-        deliveryStatus: deliveryBoyId ? DELIVERY_STATUSES.DISPATCHED : DELIVERY_STATUSES.PENDING,
-        deliveryBoy: deliveryBoyId || null,
+        deliveryStatus: DELIVERY_STATUSES.PENDING,
         totalProfit,
         notes
       }], session ? { session } : undefined);
 
       // 4. Post Customer Ledger entry
-      if (creditAmount > 0 || numericPaid > 0) {
+      if (netAmount > 0) {
         await postCustomerTransaction({
           customerId,
           transactionType: 'sale',

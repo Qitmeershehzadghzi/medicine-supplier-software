@@ -110,7 +110,6 @@ export const settleCustomerCreditBills = async (customerId, amount, session = nu
   const unpaidBills = await withSession(
     SalesBill.find({
       customer: customerId,
-      paymentMode: 'credit',
       creditAmount: { $gt: 0 }
     }).sort({ invoiceDate: 1, createdAt: 1 }),
     session
@@ -147,7 +146,6 @@ export const calculateCustomerAging = async () => {
     // Find unpaid/credit sales bills
     const unpaidBills = await SalesBill.find({
       customer: customer._id,
-      paymentMode: 'credit',
       creditAmount: { $gt: 0 }
     }).sort({ invoiceDate: 1 });
 

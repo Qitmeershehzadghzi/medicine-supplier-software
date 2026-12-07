@@ -1,3 +1,7 @@
+import PurchaseBill from '../models/PurchaseBill.js';
+import SalesBill from '../models/SalesBill.js';
+import Customer from '../models/Customer.js';
+import Company from '../models/Company.js';
 import ReturnClaim from '../models/ReturnClaim.js';
 import BatchStock from '../models/BatchStock.js';
 import Medicine from '../models/Medicine.js';
@@ -14,7 +18,7 @@ const RESTOCKABLE_REASONS = ['near_expiry', 'slow_moving', 'excess_stock', 'wron
 const QUARANTINE_REASONS = ['expired', 'damaged'];
 
 const validateReturnItems = (items) => {
-  if (!items || items.length === 0) {
+  if (!Array.isArray(items) || items.length === 0) {
     return 'Return must contain at least one item';
   }
   for (const item of items) {
@@ -23,7 +27,7 @@ const validateReturnItems = (items) => {
     if (!Number.isInteger(Number(item.quantityBoxes)) || Number(item.quantityBoxes) <= 0) {
       return 'Every return item must have a positive whole-box quantity';
     }
-    if (!Number(item.ratePerBox) || Number(item.ratePerBox) < 0) return 'Every return item must have a valid rate per box';
+    if (!Number.isFinite(Number(item.ratePerBox)) || Number(item.ratePerBox) <= 0) return 'Every return item must have a valid rate per box';
   }
   return null;
 };
@@ -66,11 +70,31 @@ export const createSalesReturn = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Customer / medical store is required' });
     }
 
+    const party = await Customer.findById(customerId);
+    if (!party) return res.status(404).json({ success: false, message: 'Customer not found' });
+
     const result = await withTransaction(async (session) => {
       let calculatedTotal = 0;
+      let profitImpact = 0;
       const processedItems = [];
 
+      const requested = new Map();
       for (const item of items) {
+        const key = item.medicineId + ':' + item.batchNumber.trim().toUpperCase();
+        const running = requested.get(key) || { boxes: 0, value: 0 };
+        running.boxes += Number(item.quantityBoxes);
+        running.value += Number(item.quantityBoxes) * Number(item.ratePerBox);
+        requested.set(key, running);
+        const sales = await withSession(SalesBill.find({ customer: customerId, 'items.medicine': item.medicineId }), session);
+        const prior = await withSession(ReturnClaim.find({ customer: customerId, returnType: RETURN_TYPES.SALES_RETURN, status: { $ne: 'rejected' }, 'items.medicine': item.medicineId }), session);
+        const matching = entry => String(entry.medicine) === String(item.medicineId) && entry.batchNumber === item.batchNumber.trim().toUpperCase();
+        const sold = sales.flatMap(b => b.items).filter(matching);
+        const returned = prior.flatMap(c => c.items).filter(matching);
+        const remainingBoxes = sold.reduce((n, l) => n + l.quantityBoxes + l.bonusBoxes, 0) - returned.reduce((n, l) => n + l.quantityBoxes, 0);
+        const remainingValue = sold.reduce((n, l) => n + l.lineTotal, 0) - returned.reduce((n, l) => n + l.lineTotal, 0);
+        if (running.boxes > remainingBoxes || running.value > remainingValue + 0.01) throw Object.assign(new Error('Return exceeds the quantity or net amount originally sold to this customer for this batch'), { statusCode: 400 });
+        const soldBoxes = sold.reduce((n, l) => n + l.quantityBoxes + l.bonusBoxes, 0);
+        const unitCostBox = soldBoxes ? sold.reduce((n, l) => n + (l.quantityBoxes + l.bonusBoxes) * l.unitCostBox, 0) / soldBoxes : 0;
         const reason = item.reason || 'near_expiry';
         if (![...RESTOCKABLE_REASONS, ...QUARANTINE_REASONS].includes(reason)) {
           throw Object.assign(new Error(`Invalid return reason: ${reason}`), { statusCode: 400 });
@@ -83,6 +107,7 @@ export const createSalesReturn = async (req, res, next) => {
 
         const lineTotal = Math.round(Number(item.quantityBoxes) * Number(item.ratePerBox) * 100) / 100;
         calculatedTotal += lineTotal;
+        profitImpact += (RESTOCKABLE_REASONS.includes(reason) ? Number(item.quantityBoxes) * unitCostBox : 0) - lineTotal;
 
         processedItems.push({
           medicine: medicine._id,
@@ -91,7 +116,8 @@ export const createSalesReturn = async (req, res, next) => {
           quantityBoxes: Number(item.quantityBoxes),
           ratePerBox: Number(item.ratePerBox),
           lineTotal,
-          reason
+          reason,
+          unitCostBox
         });
       }
 
@@ -106,6 +132,7 @@ export const createSalesReturn = async (req, res, next) => {
         items: processedItems,
         totalAmount: Math.round(calculatedTotal * 100) / 100,
         creditDebitNoteNo,
+        profitImpact: Math.round(profitImpact * 100) / 100,
         status: 'approved',
         remarks,
         processedBy: req.user?._id
@@ -119,21 +146,20 @@ export const createSalesReturn = async (req, res, next) => {
         );
 
         if (QUARANTINE_REASONS.includes(item.reason)) {
-          // Expired/damaged -> quarantine: never return to sellable inventory.
-          if (batch && !batch.isDamaged) {
-            batch.isDamaged = true;
-            await batch.save(session ? { session } : {});
-          }
+          // Damaged returned units remain on the claim, outside sellable stock.
+          // Existing sound units in this batch must remain sellable.
           continue;
         }
 
+        if (!item.expiryDate && !batch?.expiryDate) throw Object.assign(new Error('Expiry date is required for a returned batch'), { statusCode: 400 });
+        if (new Date(item.expiryDate || batch.expiryDate) <= new Date()) throw Object.assign(new Error('Expired returns must use the expired reason'), { statusCode: 400 });
         // Usable return -> restore stock (find-or-create the batch)
         const medicine = await withSession(Medicine.findById(item.medicine), session);
         await addInwardStock({
           medicineId: item.medicine,
           batchNumber: item.batchNumber,
-          expiryDate: item.expiryDate || (batch ? batch.expiryDate : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)),
-          costPriceBox: batch?.costPriceBox ?? medicine?.pricing?.costPerBox ?? 0,
+          expiryDate: item.expiryDate || (batch ? batch.expiryDate : null),
+          costPriceBox: item.unitCostBox,
           tpPriceBox: batch?.tpPriceBox ?? medicine?.pricing?.tpPerBox ?? 0,
           mrpPriceBox: batch?.mrpPriceBox ?? medicine?.pricing?.mrpPerBox ?? 0,
           totalBoxes: item.quantityBoxes,
@@ -192,7 +218,22 @@ export const createPurchaseReturn = async (req, res, next) => {
       let calculatedTotal = 0;
       const processedItems = [];
 
+      const requested = new Map();
       for (const item of items) {
+        const batchNumber = item.batchNumber.trim().toUpperCase();
+        const key = item.medicineId + ':' + batchNumber;
+        const running = requested.get(key) || { boxes: 0, value: 0 };
+        running.boxes += Number(item.quantityBoxes);
+        running.value += Number(item.quantityBoxes) * Number(item.ratePerBox);
+        requested.set(key, running);
+        const purchases = await withSession(PurchaseBill.find({ company: companyId, 'items.medicine': item.medicineId }), session);
+        const claims = await withSession(ReturnClaim.find({ company: companyId, returnType: RETURN_TYPES.PURCHASE_RETURN, status: { $ne: 'rejected' }, 'items.medicine': item.medicineId }), session);
+        const matching = line => String(line.medicine) === String(item.medicineId) && line.batchNumber === batchNumber;
+        const bought = purchases.flatMap(b => b.items).filter(matching);
+        const claimed = claims.flatMap(c => c.items).filter(matching);
+        const availableBoxes = bought.reduce((n, l) => n + l.totalBoxes + l.bonusBoxes, 0) - claimed.reduce((n, l) => n + l.quantityBoxes, 0);
+        const availableValue = bought.reduce((n, l) => n + l.lineTotal, 0) - claimed.reduce((n, l) => n + l.lineTotal, 0);
+        if (running.boxes > availableBoxes || running.value > availableValue + 0.01) throw Object.assign(new Error('Claim exceeds the quantity or net amount originally purchased for this supplier and batch'), { statusCode: 400 });
         const medicine = await withSession(Medicine.findById(item.medicineId), session);
         if (!medicine) {
           throw Object.assign(new Error(`Medicine ${item.medicineId} not found`), { statusCode: 400 });
@@ -239,17 +280,22 @@ export const createPurchaseReturn = async (req, res, next) => {
             { statusCode: 400 }
           );
         }
+        if (String(batch.supplierCompany) !== String(companyId)) throw Object.assign(new Error('Batch does not belong to the selected supplier'), { statusCode: 400 });
         if (batch.totalBoxesAvailable < item.quantityBoxes) {
           throw Object.assign(
             new Error(`Batch ${item.batchNumber} has only ${batch.totalBoxesAvailable} boxes available - cannot claim ${item.quantityBoxes}`),
             { statusCode: 400 }
           );
         }
+        profitImpact += item.lineTotal - item.quantityBoxes * batch.costPriceBox;
         batch.totalBoxesAvailable -= item.quantityBoxes;
         await batch.save(session ? { session } : {});
         await deleteCache(`batches:${item.medicine}`);
         await deleteCache('medicines:*');
       }
+
+      returnClaim.profitImpact = Math.round(profitImpact * 100) / 100;
+      await returnClaim.save({ session });
 
       // 3. Debit company ledger (reduces what we owe the manufacturer)
       await postCompanyTransaction({

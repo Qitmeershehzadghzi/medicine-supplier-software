@@ -1,9 +1,7 @@
 import express from 'express';
 import DeliverySheet from '../models/DeliverySheet.js';
 import SalesBill from '../models/SalesBill.js';
-import User from '../models/User.js';
 import { protect } from '../middleware/authMiddleware.js';
-import { authorize } from '../middleware/roleMiddleware.js';
 import { postCustomerTransaction, settleCustomerCreditBills } from '../services/ledgerService.js';
 import { withTransaction, withSession } from '../utils/withTransaction.js';
 import { generateDocumentNumber } from '../utils/documentNumber.js';
@@ -13,27 +11,13 @@ const router = express.Router();
 
 router.use(protect);
 
-// GET list of active delivery boys (for gate-pass assignment in warehouse UI)
-router.get('/delivery-boys', authorize('admin', 'warehouse'), async (req, res, next) => {
-  try {
-    const boys = await User.find({ role: 'delivery', isActive: true })
-      .select('name username phone')
-      .sort({ name: 1 });
-    res.json({ success: true, data: boys });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// GET all delivery sheets (a delivery boy only sees his own route sheets)
+// GET delivery sheets
 router.get('/sheets', async (req, res, next) => {
   try {
     const { date, deliveryBoyId, status } = req.query;
     const query = {};
 
-    if (req.user?.role === 'delivery') {
-      query.deliveryBoy = req.user._id;
-    } else if (deliveryBoyId) {
+    if (deliveryBoyId) {
       query.deliveryBoy = deliveryBoyId;
     }
 
@@ -65,11 +49,6 @@ router.get('/sheets/:id', async (req, res, next) => {
 
     if (!sheet) return res.status(404).json({ success: false, message: 'Delivery sheet not found' });
 
-    // A rider can only view his OWN gate-pass sheets
-    if (req.user?.role === 'delivery' && String(sheet.deliveryBoy?._id || sheet.deliveryBoy) !== String(req.user._id)) {
-      return res.status(403).json({ success: false, message: 'You can only view your own delivery sheets' });
-    }
-
     res.json({ success: true, data: sheet });
   } catch (error) {
     next(error);
@@ -77,60 +56,67 @@ router.get('/sheets/:id', async (req, res, next) => {
 });
 
 // POST create delivery sheet (route gate pass)
-router.post('/sheets', authorize('admin', 'warehouse'), async (req, res, next) => {
+router.post('/sheets', async (req, res, next) => {
   try {
-    const { deliveryBoyId, routeArea, invoiceIds, notes } = req.body;
+    const { routeArea, invoiceIds, notes } = req.body;
+    const deliveryBoyId = req.user._id;
 
-    if (!deliveryBoyId || !routeArea || !invoiceIds?.length) {
-      return res.status(400).json({ success: false, message: 'Delivery boy, route, and invoices required' });
+    if (!routeArea || !Array.isArray(invoiceIds) || !invoiceIds.length) {
+      return res.status(400).json({ success: false, message: 'Route and invoices are required' });
     }
 
-    const bills = await SalesBill.find({ _id: { $in: invoiceIds } })
-      .populate('customer', 'storeName address phone');
+    const sheet = await withTransaction(async (session) => {
+      const existing = await withSession(DeliverySheet.findOne({ 'invoices.salesBill': { $in: invoiceIds } }), session);
+      if (existing) throw Object.assign(new Error('An invoice is already assigned to a delivery sheet'), { statusCode: 400 });
+      const bills = await withSession(SalesBill.find({ _id: { $in: invoiceIds } }).populate('customer', 'storeName address phone'), session);
 
-    if (bills.length !== invoiceIds.length) {
-      return res.status(400).json({ success: false, message: 'One or more selected invoices do not exist' });
-    }
+      if (bills.length !== invoiceIds.length) {
+        throw Object.assign(new Error('One or more selected invoices do not exist or are duplicated'), { statusCode: 400 });
+      }
 
-    const invoices = bills.map(bill => {
-      // Only the OUTSTANDING credit amount is cash to be collected on delivery.
-      // Fully cash-paid invoices are dispatched for goods only (Rs. 0 to collect)
-      const cashToCollect = bill.paymentMode === 'credit' ? (bill.creditAmount || 0) : 0;
+      const invoices = bills.map(bill => {
+        // Only the OUTSTANDING credit amount is cash to be collected on delivery.
+        // Fully cash-paid invoices are dispatched for goods only (Rs. 0 to collect)
+        const cashToCollect = bill.creditAmount || 0;
 
-      return {
-        salesBill: bill._id,
-        invoiceNumber: bill.invoiceNumber,
-        customer: bill.customer._id,
-        storeName: bill.customer.storeName,
-        address: bill.customer.address,
-        phone: bill.customer.phone,
-        billAmount: bill.netAmount,
-        cashToCollect,
-        cashCollected: 0,
-        status: DELIVERY_STATUSES.PENDING
-      };
+        return {
+          salesBill: bill._id,
+          invoiceNumber: bill.invoiceNumber,
+          customer: bill.customer._id,
+          storeName: bill.customer.storeName,
+          address: bill.customer.address,
+          phone: bill.customer.phone,
+          billAmount: bill.netAmount,
+          cashToCollect,
+          cashCollected: 0,
+          status: DELIVERY_STATUSES.PENDING
+        };
+      });
+
+      const totalAmountToCollect = invoices.reduce((sum, inv) => sum + inv.cashToCollect, 0);
+      const sheetNumber = generateDocumentNumber('GS');
+
+      const [sheet] = await DeliverySheet.create([{
+        sheetNumber,
+        deliveryBoy: deliveryBoyId,
+        routeArea,
+        invoices,
+        totalInvoicesCount: invoices.length,
+        totalAmountToCollect,
+        totalAmountCollected: 0,
+        status: 'active',
+        notes
+      }], { session });
+
+      // Mark bills as dispatched
+      await SalesBill.updateMany(
+        { _id: { $in: invoiceIds } },
+        { $set: { deliveryStatus: DELIVERY_STATUSES.DISPATCHED, deliveryBoy: deliveryBoyId } },
+        { session }
+      );
+
+      return sheet;
     });
-
-    const totalAmountToCollect = invoices.reduce((sum, inv) => sum + inv.cashToCollect, 0);
-    const sheetNumber = generateDocumentNumber('GS');
-
-    const sheet = await DeliverySheet.create({
-      sheetNumber,
-      deliveryBoy: deliveryBoyId,
-      routeArea,
-      invoices,
-      totalInvoicesCount: invoices.length,
-      totalAmountToCollect,
-      totalAmountCollected: 0,
-      status: 'active',
-      notes
-    });
-
-    // Mark bills as dispatched
-    await SalesBill.updateMany(
-      { _id: { $in: invoiceIds } },
-      { $set: { deliveryStatus: DELIVERY_STATUSES.DISPATCHED, deliveryBoy: deliveryBoyId } }
-    );
 
     res.status(201).json({ success: true, data: sheet });
   } catch (error) {
@@ -139,7 +125,7 @@ router.post('/sheets', authorize('admin', 'warehouse'), async (req, res, next) =
 });
 
 // PUT mark delivery item status + record cash collected (auto-synced to ledger)
-router.put('/sheets/:sheetId/items/:itemId', authorize('admin', 'delivery'), async (req, res, next) => {
+router.put('/sheets/:sheetId/items/:itemId', async (req, res, next) => {
   try {
     const { status, cashCollected, remarks } = req.body;
     const sheet = await DeliverySheet.findById(req.params.sheetId);
@@ -148,17 +134,17 @@ router.put('/sheets/:sheetId/items/:itemId', authorize('admin', 'delivery'), asy
     const item = sheet.invoices.id(req.params.itemId);
     if (!item) return res.status(404).json({ success: false, message: 'Invoice item not found' });
 
-    // A rider can only update his OWN gate-pass sheets (admin bypasses)
-    if (req.user?.role === 'delivery' && String(sheet.deliveryBoy) !== String(req.user._id)) {
-      return res.status(403).json({ success: false, message: 'You can only update your own delivery sheets' });
-    }
-
+    const nextStatus = status || item.status;
+    const nextCollected = cashCollected == null ? Number(item.cashCollected || 0) : Number(cashCollected);
+    if (!['pending', 'dispatched', 'delivered', 'partial', 'cancelled'].includes(nextStatus)) return res.status(400).json({ success: false, message: 'Invalid delivery status' });
+    if (!Number.isFinite(nextCollected) || nextCollected < Number(item.cashCollected || 0) || nextCollected > item.cashToCollect) return res.status(400).json({ success: false, message: 'Collection cannot decrease or exceed the assigned outstanding amount' });
+    if (nextCollected > 0 && !['delivered', 'partial'].includes(nextStatus)) return res.status(400).json({ success: false, message: 'Cash collection requires delivered or partial status' });
     // Protect against double-posting: only the INCREASE in collected cash is new money
     const previouslyCollected = Number(item.cashCollected) || 0;
-    const newlyCollected = Math.max(0, (Number(cashCollected) || 0) - previouslyCollected);
+    const newlyCollected = Math.max(0, nextCollected - previouslyCollected);
 
     item.status = status || item.status;
-    item.cashCollected = Number(cashCollected) || 0;
+    item.cashCollected = nextCollected;
     item.deliveryTime = new Date();
     item.remarks = remarks || item.remarks;
 

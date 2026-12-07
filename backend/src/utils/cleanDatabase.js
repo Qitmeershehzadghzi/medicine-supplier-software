@@ -12,7 +12,6 @@ import PurchaseBill from '../models/PurchaseBill.js';
 import DeliverySheet from '../models/DeliverySheet.js';
 import Expense from '../models/Expense.js';
 import ReturnClaim from '../models/ReturnClaim.js';
-import { ROLES } from '../config/constants.js';
 
 dotenv.config();
 
@@ -41,20 +40,18 @@ const cleanAndInit = async () => {
 
     console.log('[CleanDB] ✅ Successfully deleted all dummy data across all 11 collections.');
 
-    // Seed ONLY the Super Admin / Owner account from .env
-    const ownerEmail = (process.env.OWNER_EMAIL || 'qetmeer.dev@gmail.com').trim().toLowerCase();
-    const ownerPassword = process.env.OWNER_PASSWORD || 'Sh@hz@dGh@zi1981';
-    const ownerName = process.env.OWNER_NAME || 'Qetmeer Owner';
-    const ownerUsername = (process.env.OWNER_USERNAME || 'qetmeer').trim().toLowerCase();
+    // Recreate the configured workspace account
+    const ownerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
+    const ownerPassword = process.env.OWNER_PASSWORD || '';
+    const ownerName = process.env.OWNER_NAME || 'Owner';
+    const ownerUsername = (process.env.OWNER_USERNAME || '').trim().toLowerCase();
 
     const owner = await User.create({
       name: ownerName,
       email: ownerEmail,
       username: ownerUsername,
       password: ownerPassword, // Hashed automatically by pre('save') hook (bcrypt 12 rounds)
-      role: ROLES.ADMIN,
       isActive: true,
-      phone: '0300-0000000'
     });
 
     console.log('\n[CleanDB] ═════════════════════════════════════════════════════');
@@ -62,7 +59,6 @@ const cleanAndInit = async () => {
     console.log(`[CleanDB]   Name:     ${owner.name}`);
     console.log(`[CleanDB]   Email:    ${owner.email}`);
     console.log(`[CleanDB]   Username: ${owner.username}`);
-    console.log(`[CleanDB]   Role:     ${owner.role}`);
     console.log('[CleanDB]   Status:   100% Pure Dynamic Database (Zero Dummy Data)');
     console.log('[CleanDB] ═════════════════════════════════════════════════════\n');
 

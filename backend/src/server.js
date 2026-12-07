@@ -3,7 +3,6 @@ import dotenv from 'dotenv';
 import cors from 'cors';
 import morgan from 'morgan';
 import { connectDB } from './config/db.js';
-import { initOwner } from './config/initOwner.js';
 import { initRedis } from './services/cacheService.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
@@ -55,11 +54,11 @@ if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
 app.use(async (req, res, next) => {
   try {
     await connectDB();
-    await initOwner();
   } catch (err) {
     console.error('[DB Middleware Error]:', err.message);
+    return res.status(503).json({ success: false, message: 'Database unavailable' });
   }
-  next();
+  return next();
 });
 
 // Non-blocking Redis init

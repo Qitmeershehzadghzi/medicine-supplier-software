@@ -3,7 +3,6 @@ import api from '../api/client.js';
 
 const TOKEN_KEY = 'pharma_admin_token';
 const USER_KEY = 'pharma_admin_user';
-const ALLOWED_ROLES = ['admin'];
 
 const AuthContext = createContext();
 
@@ -21,7 +20,7 @@ export const AuthProvider = ({ children }) => {
       }
       try {
         const res = await api.get('/auth/me');
-        if (res.data?.success && ALLOWED_ROLES.includes(res.data.data.role)) {
+        if (res.data?.success) {
           setUser(res.data.data);
           localStorage.setItem(USER_KEY, JSON.stringify(res.data.data));
         } else {
@@ -40,19 +39,9 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (username, password) => {
     try {
-      const res = await api.post('/auth/login', {
-        username,
-        password,
-        requiredRole: 'admin'
-      });
+      const res = await api.post('/auth/login', { username, password });
       if (res.data.success) {
         const userData = res.data.data;
-        if (!ALLOWED_ROLES.includes(userData.role)) {
-          return {
-            success: false,
-            message: 'Access Denied: Only Owner / Super Admin can access this confidential ERP portal.'
-          };
-        }
         setUser(userData);
         localStorage.setItem(TOKEN_KEY, userData.token);
         localStorage.setItem(USER_KEY, JSON.stringify(userData));

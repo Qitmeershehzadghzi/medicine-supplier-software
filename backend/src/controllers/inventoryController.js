@@ -1,3 +1,5 @@
+import StockAdjustment from '../models/StockAdjustment.js';
+import { withTransaction } from '../utils/withTransaction.js';
 import BatchStock from '../models/BatchStock.js';
 import Medicine from '../models/Medicine.js';
 import { recordDamagedStock, getLowStockMedicines } from '../services/stockService.js';
@@ -5,7 +7,7 @@ import { recordDamagedStock, getLowStockMedicines } from '../services/stockServi
 export const getInventoryBatches = async (req, res, next) => {
   try {
     const { medicineId, search, status, rack } = req.query;
-    const query = { totalBoxesAvailable: { $gt: 0 } };
+    const query = req.query.includeEmpty === 'true' ? {} : { totalBoxesAvailable: { $gt: 0 } };
 
     if (medicineId) query.medicine = medicineId;
     if (rack) query.warehouseRack = rack;
@@ -63,17 +65,17 @@ export const getExpiryAlerts = async (req, res, next) => {
     const expiredBatches = await BatchStock.find({
       totalBoxesAvailable: { $gt: 0 },
       expiryDate: { $lte: now }
-    }).populate('medicine supplierCompany');
+    }).populate('medicine supplierCompany').sort({ expiryDate: 1 });
 
     const near30DaysBatches = await BatchStock.find({
       totalBoxesAvailable: { $gt: 0 },
       expiryDate: { $gt: now, $lte: in30Days }
-    }).populate('medicine supplierCompany');
+    }).populate('medicine supplierCompany').sort({ expiryDate: 1 });
 
     const near90DaysBatches = await BatchStock.find({
       totalBoxesAvailable: { $gt: 0 },
       expiryDate: { $gt: in30Days, $lte: in90Days }
-    }).populate('medicine supplierCompany');
+    }).populate('medicine supplierCompany').sort({ expiryDate: 1 });
 
     // Calculate estimated total value at risk
     const calcValue = (list) => list.reduce((sum, b) => sum + (b.totalBoxesAvailable * b.costPriceBox), 0);
@@ -116,7 +118,11 @@ export const adjustDamagedStock = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Please provide valid batch ID and damaged whole boxes' });
     }
 
-    const { batch, lossAmount } = await recordDamagedStock(batchStockId, Number(damagedBoxes), reason);
+    const { batch, lossAmount } = await withTransaction(async session => {
+      const result = await recordDamagedStock(batchStockId, Number(damagedBoxes), reason, session);
+      await StockAdjustment.create([{ batchStock: batchStockId, medicine: result.batch.medicine, boxes: Number(damagedBoxes), lossAmount: result.lossAmount, reason: reason || 'Damage / leakage', recordedBy: req.user._id }], { session });
+      return result;
+    });
 
     res.json({
       success: true,

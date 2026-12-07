@@ -66,6 +66,6 @@ const batchStockSchema = new mongoose.Schema({
 });
 
 // Compound index to ensure uniqueness per medicine and batch
-batchStockSchema.index({ medicine: 1, batchNumber: 1 });
+batchStockSchema.index({ medicine: 1, batchNumber: 1 }, { unique: true });
 
 export default mongoose.model('BatchStock', batchStockSchema);

@@ -1,3 +1,6 @@
+import ReturnClaim from '../models/ReturnClaim.js';
+import StockAdjustment from '../models/StockAdjustment.js';
+import { financialSummary } from '../utils/financialSummary.js';
 import SalesBill from '../models/SalesBill.js';
 import BatchStock from '../models/BatchStock.js';
 import Medicine from '../models/Medicine.js';
@@ -46,7 +49,10 @@ export const getDashboardSummary = async (req, res, next) => {
     // 4. Expiry / Low stock counters
     const now = new Date();
     const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-    const nearExpiryCount = batches.filter(b => b.expiryDate > now && b.expiryDate <= in30Days).length;
+    const nearExpiryCount = await BatchStock.countDocuments({
+      totalBoxesAvailable: { $gt: 0 },
+      expiryDate: { $gt: now, $lte: in30Days }
+    });
     const expiredCount = await BatchStock.countDocuments({
       totalBoxesAvailable: { $gt: 0 },
       expiryDate: { $lte: now }
@@ -79,6 +85,9 @@ export const getDashboardSummary = async (req, res, next) => {
 export const getDailySalesReport = async (req, res, next) => {
   try {
     const { startDate, endDate } = req.query;
+    const dateFilter = startDate || endDate ? toDateFilter(startDate, endDate) : null;
+    if (dateFilter && Object.values(dateFilter).some(d => !Number.isFinite(d.getTime()))) return res.status(400).json({ success: false, message: 'Invalid report dates' });
+
     const query = {};
     if (startDate || endDate) query.invoiceDate = toDateFilter(startDate, endDate);
 
@@ -91,12 +100,19 @@ export const getDailySalesReport = async (req, res, next) => {
     const totalDiscount = sales.reduce((sum, s) => sum + s.totalDiscountAmount, 0);
     const totalNet = sales.reduce((sum, s) => sum + s.netAmount, 0);
     const totalProfit = sales.reduce((sum, s) => sum + (s.totalProfit || 0), 0);
+    const [returns, expenses, adjustments] = await Promise.all([
+      ReturnClaim.find({ status: { $nin: ['draft', 'rejected'] }, ...(dateFilter ? { claimDate: dateFilter } : {}) }),
+      Expense.find(dateFilter ? { date: dateFilter } : {}),
+      StockAdjustment.find(dateFilter ? { createdAt: dateFilter } : {})
+    ]);
+    const financials = financialSummary(sales, returns, expenses, adjustments);
     const profitMargin = totalNet > 0 ? ((totalProfit / totalNet) * 100).toFixed(2) : 0;
 
     res.json({
       success: true,
       data: {
         summary: {
+          financials,
           totalBills: sales.length,
           totalGross,
           totalDiscount,

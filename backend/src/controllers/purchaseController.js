@@ -1,5 +1,7 @@
+import { nonNegative, wholeQuantity, percentage, validatePayment, validateItems, purchaseLineAmounts } from '../utils/billingValidation.js';
 import PurchaseBill from '../models/PurchaseBill.js';
 import Medicine from '../models/Medicine.js';
+import Company from '../models/Company.js';
 import { addInwardStock } from '../services/stockService.js';
 import { postCompanyTransaction } from '../services/ledgerService.js';
 import { quantityToBoxes } from '../services/unitConversionService.js';
@@ -65,12 +67,24 @@ export const createPurchaseBill = async (req, res, next) => {
     if (!companyId) {
       return res.status(400).json({ success: false, message: 'Please select the pharma company' });
     }
+    validateItems(items);
+    validatePayment(paymentMode, paidAmount, Infinity);
     if (!items || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Purchase bill must contain at least one item' });
     }
 
+    const company = await Company.findById(companyId);
+    if (!company || !company.isActive) return res.status(400).json({ success: false, message: 'Select an active company' });
+    if (billDate && !Number.isFinite(new Date(billDate).getTime())) throw Object.assign(new Error('Invalid bill date'), { statusCode: 400 });
+
     // Pre-validate every item (medicine, batch number, expiry, whole-box quantities)
     for (const item of items) {
+      wholeQuantity(item.bonusBoxes, 'Bonus boxes');
+      percentage(item.tradeDiscountPercent);
+      percentage(item.cashDiscountPercent, 'Cash discount');
+      wholeQuantity(item.packagingBought?.cartons, 'Cartons');
+      wholeQuantity(item.packagingBought?.boxes, 'Boxes');
+      for (const key of ['costPriceBox', 'tpPriceBox', 'mrpPriceBox']) if (item[key] != null) nonNegative(item[key], key);
       if (!item.medicineId) {
         return res.status(400).json({ success: false, message: 'Every purchase item must include a medicine' });
       }
@@ -84,6 +98,8 @@ export const createPurchaseBill = async (req, res, next) => {
       if (!medicine) {
         return res.status(400).json({ success: false, message: `Medicine ID ${item.medicineId} not found` });
       }
+      if (!medicine.isActive || String(medicine.company) !== String(companyId)) throw Object.assign(new Error('Medicine must belong to the selected active company'), { statusCode: 400 });
+      if (new Date(item.expiryDate) <= new Date()) throw Object.assign(new Error('Cannot purchase expired stock'), { statusCode: 400 });
       const totalBoxes = quantityToBoxes(item.packagingBought || {}, medicine.packaging);
       if (!Number.isInteger(Number(item.packagingBought?.cartons || 0)) ||
           !Number.isInteger(Number(item.packagingBought?.boxes || 0)) ||
@@ -108,17 +124,15 @@ export const createPurchaseBill = async (req, res, next) => {
         const totalBoxes = quantityToBoxes(item.packagingBought || {}, medicine.packaging);
         const bonusBoxes = Math.floor(Number(item.bonusBoxes) || 0); // free scheme boxes (e.g. 100+10)
 
-        const costPerBox = Number(item.costPriceBox) || medicine.pricing.costPerBox;
-        const tpPerBox = Number(item.tpPriceBox) || medicine.pricing.tpPerBox;
-        const mrpPerBox = Number(item.mrpPriceBox) || medicine.pricing.mrpPerBox;
+        const costPerBox = Number(item.costPriceBox ?? medicine.pricing.costPerBox);
+        const tpPerBox = Number(item.tpPriceBox ?? medicine.pricing.tpPerBox);
+        const mrpPerBox = Number(item.mrpPriceBox ?? medicine.pricing.mrpPerBox);
 
-        const grossLine = totalBoxes * costPerBox;
-        const tradeDiscountPercent = Number(item.tradeDiscountPercent) || 0;
-        const discountLine = (grossLine * tradeDiscountPercent) / 100;
-        const lineTotal = grossLine - discountLine;
-
-        calculatedGross += grossLine;
-        calculatedDiscount += discountLine;
+        const tradeDiscountPercent = percentage(item.tradeDiscountPercent);
+        const amounts = purchaseLineAmounts(totalBoxes, bonusBoxes, costPerBox, tradeDiscountPercent, item.cashDiscountPercent);
+        const lineTotal = amounts.net;
+        calculatedGross += amounts.gross;
+        calculatedDiscount += amounts.discount;
 
         processedItems.push({
           medicine: medicine._id,
@@ -140,6 +154,7 @@ export const createPurchaseBill = async (req, res, next) => {
       }
 
       const netAmount = Math.round((calculatedGross - calculatedDiscount) * 100) / 100;
+      validatePayment(paymentMode, paidAmount, netAmount);
       const finalBillNumber = (billNumber && billNumber.trim()) ? billNumber.trim() : generateDocumentNumber('PUR');
 
       // 1. Create Purchase Bill (single atomic transaction)
@@ -151,7 +166,7 @@ export const createPurchaseBill = async (req, res, next) => {
         grossAmount: Math.round(calculatedGross * 100) / 100,
         totalDiscountAmount: Math.round(calculatedDiscount * 100) / 100,
         netAmount,
-        paidAmount: Number(paidAmount) || 0,
+        paidAmount: paymentMode === 'cash' ? netAmount : Number(paidAmount),
         paymentMode,
         notes,
         receivedBy: req.user?._id
@@ -164,7 +179,7 @@ export const createPurchaseBill = async (req, res, next) => {
           medicineId: item.medicine,
           batchNumber: item.batchNumber,
           expiryDate: item.expiryDate,
-          costPriceBox: item.costPriceBox,
+          costPriceBox: totalStockToAdd > 0 ? item.lineTotal / totalStockToAdd : 0,
           tpPriceBox: item.tpPriceBox,
           mrpPriceBox: item.mrpPriceBox,
           totalBoxes: totalStockToAdd,
@@ -180,7 +195,7 @@ export const createPurchaseBill = async (req, res, next) => {
           companyId,
           transactionType: 'purchase',
           referenceNo: purchaseBill.billNumber,
-          debit: Number(paidAmount) || 0,
+          debit: paymentMode === 'cash' ? netAmount : Number(paidAmount),
           credit: netAmount,
           paymentMethod: paymentMode,
           description: `Inward Purchase Bill #${purchaseBill.billNumber} (${processedItems.length} items)`,

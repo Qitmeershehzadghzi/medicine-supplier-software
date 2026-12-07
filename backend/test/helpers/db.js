@@ -1,24 +1,31 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 
 const TEST_MONGO_URI = process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017';
+let ownedTestDatabase = null;
 
 /**
- * Connect to a dedicated, throw-away database and wipe any leftover data.
- * Each test file should use its OWN database name so files can run in
- * parallel without interfering with each other.
+ * Connect to a fresh UUID-named database owned only by this test run.
+ * Never clear an existing database. Teardown only removes the generated database.
  */
 export const connectTestDb = async (dbName) => {
-  await mongoose.connect(`${TEST_MONGO_URI}/${dbName}`, {
+  if (!/^pharma_test_[a-z]+$/.test(dbName)) throw new Error('Test database must use the pharma_test_ prefix');
+  const isolatedName = `${dbName}_${randomUUID().replaceAll('-', '')}`;
+  await mongoose.connect(TEST_MONGO_URI, {
+    dbName: isolatedName,
     serverSelectionTimeoutMS: 3000
   });
-  await mongoose.connection.dropDatabase();
+  ownedTestDatabase = isolatedName;
   return mongoose.connection;
 };
 
 export const disconnectTestDb = async () => {
   try {
-    await mongoose.connection.dropDatabase();
+    if (ownedTestDatabase && mongoose.connection.name === ownedTestDatabase) {
+      await mongoose.connection.dropDatabase();
+    }
   } finally {
+    ownedTestDatabase = null;
     await mongoose.disconnect();
   }
 };

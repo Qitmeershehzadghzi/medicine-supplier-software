@@ -93,7 +93,7 @@ const purchaseBillSchema = new mongoose.Schema({
   },
   paymentMode: {
     type: String,
-    enum: ['cash', 'credit', 'bank_transfer', 'cheque'],
+    enum: ['cash', 'credit', 'bank_transfer', 'online', 'cheque'],
     default: 'credit'
   },
   notes: {

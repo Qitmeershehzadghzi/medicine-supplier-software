@@ -116,7 +116,7 @@ export const recordCustomerPayment = async (req, res, next) => {
       description
     } = req.body;
 
-    if (!customerId || !amount || Number(amount) <= 0) {
+    if (!customerId || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
       return res.status(400).json({ success: false, message: 'Please provide valid customer and payment amount' });
     }
 
@@ -167,7 +167,7 @@ export const recordCompanyPayment = async (req, res, next) => {
       description
     } = req.body;
 
-    if (!companyId || !amount || Number(amount) <= 0) {
+    if (!companyId || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
       return res.status(400).json({ success: false, message: 'Please provide valid company and payment amount' });
     }
 

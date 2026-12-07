@@ -33,7 +33,7 @@ export const createExpense = async (req, res, next) => {
   try {
     const { title, category, amount, paymentMode, paidTo, date, notes } = req.body;
 
-    if (!title || !amount || Number(amount) <= 0) {
+    if (!title || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
       return res.status(400).json({ success: false, message: 'Please provide expense title and amount' });
     }
 

@@ -1,10 +1,3 @@
-export const ROLES = {
-  ADMIN: 'admin',
-  BILLER: 'biller',
-  WAREHOUSE: 'warehouse',
-  DELIVERY: 'delivery'
-};
-
 export const PAYMENT_MODES = {
   CASH: 'cash',
   CREDIT: 'credit',

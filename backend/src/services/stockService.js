@@ -31,11 +31,11 @@ export const addInwardStock = async ({
   if (batch) {
     batch.totalBoxesAvailable += totalBoxes;
     batch.totalBoxesInward += totalBoxes;
-    batch.costPriceBox = costPriceBox;
+    batch.costPriceBox = ((batch.totalBoxesAvailable - totalBoxes) * batch.costPriceBox + totalBoxes * costPriceBox) / batch.totalBoxesAvailable;
     batch.tpPriceBox = tpPriceBox;
     batch.mrpPriceBox = mrpPriceBox;
-    batch.expiryDate = expiryDate;
-    batch.isDamaged = false;
+    if (new Date(batch.expiryDate).getTime() !== new Date(expiryDate).getTime()) throw Object.assign(new Error('Existing batch has a different expiry date'), { statusCode: 400 });
+    if (batch.isDamaged) throw Object.assign(new Error('Quarantined batch cannot receive sellable stock'), { statusCode: 400 });
     await batch.save(saveOptions);
   } else {
     [batch] = await BatchStock.create([{
@@ -63,17 +63,12 @@ export const addInwardStock = async ({
  * Deduct Stock for Sales Bill Items (whole boxes)
  */
 export const deductSalesStock = async (batchStockId, boxesToDeduct, session = null) => {
-  const batch = await withSession(BatchStock.findById(batchStockId), session);
-  if (!batch) {
-    throw new Error('Batch not found during stock deduction');
-  }
-
-  if (batch.totalBoxesAvailable < boxesToDeduct) {
-    throw new Error(`Insufficient stock in batch ${batch.batchNumber}. Available: ${batch.totalBoxesAvailable} boxes`);
-  }
-
-  batch.totalBoxesAvailable -= boxesToDeduct;
-  await batch.save(session ? { session } : {});
+  if (!Number.isSafeInteger(boxesToDeduct) || boxesToDeduct <= 0) throw new Error('Invalid stock deduction');
+  const batch = await BatchStock.findOneAndUpdate({
+    _id: batchStockId, totalBoxesAvailable: { $gte: boxesToDeduct },
+    isDamaged: false, expiryDate: { $gt: new Date() }
+  }, { $inc: { totalBoxesAvailable: -boxesToDeduct } }, { new: true, ...(session ? { session } : {}) });
+  if (!batch) throw Object.assign(new Error('Insufficient, expired or damaged stock; refresh and retry'), { statusCode: 400 });
 
   await deleteCache(`batches:${batch.medicine}`);
   await deleteCache('medicines:*');

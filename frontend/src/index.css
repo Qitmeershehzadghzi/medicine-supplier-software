@@ -23,3 +23,33 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(147, 51, 234, 0.7);
 }
+
+@media print {
+  body * { visibility: hidden; }
+  #operation-invoice, #operation-invoice * { visibility: visible; }
+  #operation-invoice { position: absolute; left: 0; top: 0; width: 100%; max-width: none; border-radius: 0; }
+  #operation-invoice .print\:hidden, #operation-invoice .print\:hidden * { display: none; }
+  @page { size: A4; margin: 12mm; }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-invoice, #printable-invoice * {
+    visibility: visible;
+  }
+  #printable-invoice {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 20px;
+    background: white !important;
+    color: black !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

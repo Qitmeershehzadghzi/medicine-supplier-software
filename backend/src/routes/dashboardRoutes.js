@@ -6,14 +6,13 @@ import Medicine from '../models/Medicine.js';
 import BatchStock from '../models/BatchStock.js';
 import Expense from '../models/Expense.js';
 import { protect } from '../middleware/authMiddleware.js';
-import { authorize } from '../middleware/roleMiddleware.js';
 
 const router = express.Router();
 
 router.use(protect);
 
 // GET /api/dashboard - KPI summary (financial data -> not for delivery role)
-router.get('/', authorize('admin', 'biller', 'warehouse'), async (req, res, next) => {
+router.get('/', async (req, res, next) => {
   try {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);

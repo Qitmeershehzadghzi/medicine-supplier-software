@@ -1,34 +1,40 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { getWorkspaceAccount } from '../config/workspaceAccount.js';
 
-// Resolved lazily (NOT at module load) because this module is imported before
-// dotenv.config() runs in server.js — process.env is not populated yet then.
-const getJwtSecret = () => process.env.JWT_SECRET || 'pharma_super_secret_jwt_key_2026';
+export function getJwtSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error('Configure JWT_SECRET with at least 32 random characters');
+  }
+  return secret;
+}
 
-export const protect = async (req, res, next) => {
-  let token;
+export async function protect(req, res, next) {
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+  const account = getWorkspaceAccount();
+  if (!token || !account) {
+    return res.status(401).json({ success: false, message: 'Workspace sign-in required' });
+  }
 
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, getJwtSecret());
-      req.user = await User.findById(decoded.id).select('-password');
+  let id;
+  try {
+    ({ id } = jwt.verify(token, getJwtSecret()));
+  } catch {
+    return res.status(401).json({ success: false, message: 'Invalid or expired session' });
+  }
+  if (typeof id !== 'string' || !/^[a-f0-9]{24}$/i.test(id)) {
+    return res.status(401).json({ success: false, message: 'Invalid session' });
+  }
 
-      if (!req.user) {
-        return res.status(401).json({ success: false, message: 'User not found' });
-      }
-
-      if (!req.user.isActive) {
-        return res.status(403).json({ success: false, message: 'User account is deactivated' });
-      }
-
-      return next();
-    } catch (error) {
-      return res.status(401).json({ success: false, message: 'Not authorized, token failed' });
+  try {
+    req.user = await User.findOne({ ...account, _id: id, isActive: true })
+      .select('name email username phone isActive');
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: 'Workspace sign-in required' });
     }
+    return next();
+  } catch (error) {
+    return next(error);
   }
-
-  if (!token) {
-    return res.status(401).json({ success: false, message: 'Not authorized, no token provided' });
-  }
-};
+}

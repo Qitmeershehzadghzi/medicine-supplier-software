@@ -27,6 +27,7 @@ const returnItemSchema = new mongoose.Schema({
     type: Number,
     required: true
   },
+  unitCostBox: { type: Number, default: 0 },
   reason: {
     type: String,
     enum: ['near_expiry', 'expired', 'damaged', 'slow_moving', 'excess_stock', 'wrong_supply'],
@@ -63,6 +64,7 @@ const returnClaimSchema = new mongoose.Schema({
     type: Number,
     required: true
   },
+  profitImpact: { type: Number, default: 0 },
   creditDebitNoteNo: {
     type: String
   },

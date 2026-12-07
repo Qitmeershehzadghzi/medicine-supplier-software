@@ -5,14 +5,14 @@ import Toast from '../components/Toast';
 
 export default function AdminLogin() {
   const { login } = useAuth();
-  const [username, setUsername] = useState('qetmeer.dev@gmail.com');
-  const [password, setPassword] = useState('Sh@hz@dGh@zi1981');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
 
   const validate = () => {
-    if (!username.trim()) return 'Owner email or username is required';
+    if (!username.trim()) return 'Email or username is required';
     if (!password) return 'Password is required';
     return null;
   };
@@ -36,7 +36,7 @@ export default function AdminLogin() {
       setError(res.message);
       setToast({ type: 'error', message: res.message });
     } else {
-      setToast({ type: 'success', message: 'Welcome back, Owner!' });
+      setToast({ type: 'success', message: 'Welcome back!' });
     }
   };
 
@@ -51,10 +51,10 @@ export default function AdminLogin() {
             <ShieldCheck className="w-10 h-10 text-white" />
           </div>
           <h1 className="text-2xl font-black tracking-tight text-white">
-            Admin / Owner <span className="text-purple-400">Portal</span>
+            Sign in to PharmaDistro
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Pharmaceutical Distributor Business Intelligence & Master Control
+            Medicine Distribution
           </p>
         </div>
 
@@ -67,7 +67,7 @@ export default function AdminLogin() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
-              Owner Email / Username
+              Email or username
             </label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -78,14 +78,14 @@ export default function AdminLogin() {
                 required
                 autoComplete="username"
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition"
-                placeholder="qetmeer.dev@gmail.com"
+                placeholder="Username or email"
               />
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
-              Master Password
+              Password
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -107,18 +107,11 @@ export default function AdminLogin() {
           >
             {loading ? 'Authenticating...' : (
               <>
-                Sign In to Owner Portal <ArrowRight className="w-4 h-4" />
+                Sign in <ArrowRight className="w-4 h-4" />
               </>
             )}
           </button>
         </form>
-
-        <div className="mt-6 text-center space-y-2">
-          <div className="p-3 bg-purple-950/30 border border-purple-800/30 rounded-xl text-xs text-purple-300/80">
-            🔒 <strong>Owner Access Only</strong> — Staff members can sign up & log in via their respective portals (Biller, Warehouse, Delivery).
-          </div>
-        </div>
-
       </div>
     </div>
   );

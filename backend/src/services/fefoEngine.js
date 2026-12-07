@@ -24,9 +24,11 @@ const isValidSaleableBatch = (batch) => {
  * @param {object|null} session - optional mongoose session (transactions)
  */
 export const allocateBatchesFEFO = async (medicineId, requestedBoxes, manualBatchId = null, session = null) => {
+  if (!Number.isSafeInteger(requestedBoxes) || requestedBoxes <= 0) throw Object.assign(new Error('Requested boxes must be a positive whole number'), { statusCode: 400 });
   if (manualBatchId) {
     // If biller explicitly selected a specific batch
     const batch = await withSession(BatchStock.findById(manualBatchId), session);
+    if (batch && String(batch.medicine) !== String(medicineId)) throw Object.assign(new Error('Selected batch belongs to a different medicine'), { statusCode: 400 });
     const check = isValidSaleableBatch(batch);
     if (!check.valid) {
       throw new Error(check.error);

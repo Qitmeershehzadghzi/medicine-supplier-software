@@ -97,7 +97,8 @@ const deliverySheetSchema = new mongoose.Schema({
     type: String
   }
 }, {
-  timestamps: true
+  timestamps: true,
+  optimisticConcurrency: true
 });
 
 export default mongoose.model('DeliverySheet', deliverySheetSchema);
