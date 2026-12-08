@@ -1,123 +1,380 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CreditCard,
+  Plus,
+  Printer,
+  Receipt,
+  Trash2,
+} from 'lucide-react';
 import api from '../api/client';
 import InvoicePrintModal from '../components/InvoicePrintModal';
-import { 
-  Receipt, 
-  Search, 
-  Plus, 
-  Trash2, 
-  Printer, 
-  AlertTriangle, 
-  CheckCircle2, 
-  ShoppingBag, 
-  CreditCard, 
-  DollarSign, 
-  Sparkles,
-  Clock,
-  Building2,
-  Warehouse
-} from 'lucide-react';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Input,
+  Modal,
+  SearchSelect,
+  Select,
+  Toast,
+} from '../components/ui';
 
-export default function FastBillingTerminal() {
+const LS_LAST_STORE = 'pharmadistro_last_store';
+const LS_RECENT_STORES = 'pharmadistro_recent_stores';
+const LS_RECENT_MEDS = 'pharmadistro_recent_meds';
+const LS_LAST_RATES = 'pharmadistro_last_rates';
+
+const readJson = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const writeJson = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore
+  }
+};
+
+const pushRecent = (key, id, limit = 8) => {
+  if (!id) return;
+  const list = readJson(key, []).filter((x) => x !== id);
+  list.unshift(id);
+  writeJson(key, list.slice(0, limit));
+};
+
+const money = (v) =>
+  `Rs ${Number(v || 0).toLocaleString('en-PK', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+export default function FastBillingTerminal({ onBack, onSaved }) {
   const [customers, setCustomers] = useState([]);
   const [medicines, setMedicines] = useState([]);
+  const [recentStoreIds, setRecentStoreIds] = useState(() => readJson(LS_RECENT_STORES, []));
+  const [recentMedIds, setRecentMedIds] = useState(() => readJson(LS_RECENT_MEDS, []));
+
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState(null);
-  
-  const [searchQuery, setSearchQuery] = useState('');
+
+  // Active medicine entry line
+  const [selectedMedicineId, setSelectedMedicineId] = useState('');
   const [selectedMedicine, setSelectedMedicine] = useState(null);
   const [availableBatches, setAvailableBatches] = useState([]);
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [boxQty, setBoxQty] = useState('');
   const [bonusBoxes, setBonusBoxes] = useState('');
-  const [discountPercent, setDiscountPercent] = useState('');
-  const [tpPrice, setTpPrice] = useState(0);
+  const [tpPrice, setTpPrice] = useState('');
+  const [discountPercent, setDiscountPercent] = useState('0');
+  const [showLineMore, setShowLineMore] = useState(false);
 
+  // Cart & checkout
   const [cartItems, setCartItems] = useState([]);
   const [paymentMode, setPaymentMode] = useState('credit');
   const [paidAmount, setPaidAmount] = useState('');
   const [notes, setNotes] = useState('');
+  const [showCheckoutMore, setShowCheckoutMore] = useState(false);
 
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [toast, setToast] = useState(null);
   const [printedInvoice, setPrintedInvoice] = useState(null);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
-  const [recentBills, setRecentBills] = useState([]);
 
-  // Quick Customer Registration Modal in POS
+  // Quick Add Store Modal
   const [showQuickStoreModal, setShowQuickStoreModal] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
   const [newOwnerName, setNewOwnerName] = useState('');
   const [newStorePhone, setNewStorePhone] = useState('');
   const [newStoreAddress, setNewStoreAddress] = useState('');
   const [newStoreRoute, setNewStoreRoute] = useState('Saddar');
-  const [newStoreLimit, setNewStoreLimit] = useState(100000);
+  const [newStoreLimit, setNewStoreLimit] = useState('100000');
 
-  const medSearchInputRef = useRef(null);
-  const boxQtyInputRef = useRef(null);
+  const storeInputRef = useRef(null);
+  const medSearchRef = useRef(null);
+  const qtyInputRef = useRef(null);
 
+  const todayDisplay = useMemo(
+    () =>
+      new Date().toLocaleDateString('en-PK', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+    []
+  );
+
+  // Load initial stores and medicines
   useEffect(() => {
-    fetchInitialData();
-    fetchRecentBills();
+    let active = true;
+    async function loadData() {
+      try {
+        const [cRes, mRes] = await Promise.all([api.get('/customers'), api.get('/medicines')]);
+        if (!active) return;
 
-    const handleKeyDown = (e) => {
-      if (e.key === 'F4') {
-        e.preventDefault();
-        medSearchInputRef.current?.focus();
+        const custList = cRes.data?.data || [];
+        const medList = mRes.data?.data || [];
+        setCustomers(custList);
+        setMedicines(medList);
+
+        const lastStoreId = localStorage.getItem(LS_LAST_STORE);
+        const initialStore =
+          custList.find((c) => c._id === lastStoreId) || custList[0] || null;
+
+        if (initialStore) {
+          selectStore(initialStore._id, custList, false);
+          setTimeout(() => medSearchRef.current?.focus(), 60);
+        } else {
+          setTimeout(() => storeInputRef.current?.focus(), 60);
+        }
+      } catch {
+        if (active) {
+          setError('Could not load stores and medicines. Check your connection and try again.');
+        }
       }
+    }
+    loadData();
+    return () => {
+      active = false;
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const fetchInitialData = async () => {
-    try {
-      const [cRes, mRes] = await Promise.all([
-        api.get('/customers'),
-        api.get('/medicines')
-      ]);
-      if (cRes.data.success) {
-        setCustomers(cRes.data.data);
-        if (cRes.data.data.length > 0) {
-          handleCustomerChange(cRes.data.data[0]._id, cRes.data.data);
-        }
-      }
-      if (mRes.data.success) setMedicines(mRes.data.data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const fetchRecentBills = async () => {
-    try {
-      const res = await api.get('/sales');
-      if (res.data.success) {
-        setRecentBills(res.data.data.slice(0, 5));
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleCustomerChange = async (id, custArray = customers) => {
+  const selectStore = async (id, list = customers, focusMed = true) => {
     setSelectedCustomerId(id);
-    const found = custArray.find(c => c._id === id);
-    if (found) {
-      try {
-        const detailRes = await api.get(`/customers/${id}`);
-        if (detailRes.data.success) {
-          setSelectedCustomer(detailRes.data.data);
-        } else {
-          setSelectedCustomer(found);
-        }
-      } catch (err) {
-        setSelectedCustomer(found);
-      }
+    try {
+      localStorage.setItem(LS_LAST_STORE, id);
+    } catch {
+      // ignore
+    }
+    pushRecent(LS_RECENT_STORES, id);
+    setRecentStoreIds(readJson(LS_RECENT_STORES, []));
+
+    const fallback = list.find((c) => c._id === id) || null;
+    setSelectedCustomer(fallback);
+
+    try {
+      const res = await api.get(`/customers/${id}`);
+      if (res.data?.success) setSelectedCustomer(res.data.data);
+    } catch {
+      // keep fallback
+    }
+
+    if (focusMed) {
+      setTimeout(() => medSearchRef.current?.focus(), 40);
     }
   };
 
-  const handleQuickAddCustomer = async (e) => {
+  const handleSelectMedicine = async (medId) => {
+    const med = medicines.find((m) => m._id === medId);
+    if (!med) return;
+
+    setSelectedMedicineId(medId);
+    setSelectedMedicine(med);
+    setSelectedBatchId('');
+    setBoxQty('');
+    setBonusBoxes('');
+    setError('');
+
+    // Smart default: remember last rate & discount for this store + medicine
+    const lastRates = readJson(LS_LAST_RATES, {});
+    const remembered = lastRates[`${selectedCustomerId}:${medId}`];
+    const defaultTp = remembered?.tp ?? med.pricing?.tpPerBox ?? 0;
+    const defaultDisc = remembered?.discount ?? med.pricing?.defaultTradeDiscount ?? 0;
+
+    setTpPrice(String(defaultTp));
+    setDiscountPercent(String(defaultDisc));
+
+    pushRecent(LS_RECENT_MEDS, medId);
+    setRecentMedIds(readJson(LS_RECENT_MEDS, []));
+
+    // Focus quantity immediately so operator can type Qty + Enter
+    setTimeout(() => qtyInputRef.current?.focus(), 30);
+
+    try {
+      const res = await api.get(`/inventory/batches?medicineId=${med._id}`);
+      if (res.data?.success) {
+        setAvailableBatches(
+          (res.data.data || []).filter((b) => !b.isDamaged && b.totalBoxesAvailable > 0)
+        );
+      }
+    } catch {
+      setAvailableBatches([]);
+    }
+  };
+
+  const handleAddToCart = () => {
+    if (!selectedMedicine) {
+      setError('Pick a medicine first, then enter the quantity.');
+      medSearchRef.current?.focus();
+      return;
+    }
+    const qty = Number(boxQty);
+    if (!qty || qty <= 0) {
+      setError('Enter a valid box quantity (at least 1).');
+      qtyInputRef.current?.focus();
+      return;
+    }
+
+    const rate = Number(tpPrice) || 0;
+    const disc = Number(discountPercent) || 0;
+    const bonus = Number(bonusBoxes) || 0;
+
+    const gross = qty * rate;
+    const discountAmt = (gross * disc) / 100;
+    const lineTotal = gross - discountAmt;
+
+    // Remember rate & discount for this store + medicine
+    if (selectedCustomerId) {
+      const lastRates = readJson(LS_LAST_RATES, {});
+      lastRates[`${selectedCustomerId}:${selectedMedicine._id}`] = {
+        tp: rate,
+        discount: disc,
+      };
+      writeJson(LS_LAST_RATES, lastRates);
+    }
+
+    const batchObj = availableBatches.find((b) => b._id === selectedBatchId);
+
+    setCartItems((prev) => [
+      ...prev,
+      {
+        medicineId: selectedMedicine._id,
+        brandName: selectedMedicine.brandName,
+        companyName: selectedMedicine.company?.name || '',
+        companyLogo: selectedMedicine.company?.logo || '',
+        batchId: selectedBatchId || undefined,
+        batchNumber: batchObj ? batchObj.batchNumber : 'Auto (Earliest Expiry)',
+        boxes: qty,
+        bonusBoxes: bonus,
+        tpPriceBox: rate,
+        discountPercent: disc,
+        lineGross: gross,
+        lineDiscount: discountAmt,
+        lineTotal,
+      },
+    ]);
+
+    // Clear and jump right back to Medicine search for next item
+    setSelectedMedicineId('');
+    setSelectedMedicine(null);
+    setAvailableBatches([]);
+    setSelectedBatchId('');
+    setBoxQty('');
+    setBonusBoxes('');
+    setTpPrice('');
+    setDiscountPercent('0');
+    setError('');
+    setTimeout(() => medSearchRef.current?.focus(), 20);
+  };
+
+  const handleRemoveItem = (idx) => {
+    setCartItems((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  // Totals
+  const cartGross = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.lineGross, 0),
+    [cartItems]
+  );
+  const cartDiscount = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.lineDiscount, 0),
+    [cartItems]
+  );
+  const cartNet = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.lineTotal, 0),
+    [cartItems]
+  );
+
+  const paidNow = paymentMode === 'cash' ? cartNet : Number(paidAmount) || 0;
+  const balanceDue = Math.max(0, cartNet - paidNow);
+
+  const handleSaveInvoice = async () => {
+    if (saving) return;
+    if (!selectedCustomerId) {
+      setError('Select a medical store before saving the invoice.');
+      storeInputRef.current?.focus();
+      return;
+    }
+    if (cartItems.length === 0) {
+      setError('Add at least one medicine to the invoice before saving.');
+      medSearchRef.current?.focus();
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+
+    try {
+      const payload = {
+        customerId: selectedCustomerId,
+        items: cartItems.map((item) => ({
+          medicineId: item.medicineId,
+          boxes: item.boxes,
+          bonusBoxes: item.bonusBoxes,
+          tpPriceBox: item.tpPriceBox,
+          discountPercent: item.discountPercent,
+          ...(item.batchId ? { batchId: item.batchId } : {}),
+        })),
+        paymentMode,
+        paidAmount: paymentMode === 'cash' ? Math.round(cartNet * 100) / 100 : paidNow,
+        notes: notes.trim() || undefined,
+      };
+
+      const res = await api.post('/sales', payload);
+      if (res.data?.success) {
+        const savedBill = res.data.data;
+        setPrintedInvoice(savedBill);
+        setCartItems([]);
+        setPaidAmount('');
+        setNotes('');
+        setToast({
+          type: 'success',
+          message: `Invoice ${savedBill.invoiceNumber} saved (${money(savedBill.netAmount)}).`,
+        });
+        selectStore(selectedCustomerId, customers, true);
+        onSaved?.();
+      }
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          'Could not save the invoice. Check stock availability and try again.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Screen-level keyboard shortcuts: F9 Save, Ctrl+P Print
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'F9') {
+        e.preventDefault();
+        handleSaveInvoice();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        if (printedInvoice) {
+          e.preventDefault();
+          setIsPrintModalOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const handleQuickAddStore = async (e) => {
     e.preventDefault();
     try {
       const res = await api.post('/customers', {
@@ -127,473 +384,363 @@ export default function FastBillingTerminal() {
         address: newStoreAddress,
         routeArea: newStoreRoute,
         creditLimit: Number(newStoreLimit) || 50000,
-        creditDays: 15
+        creditDays: 15,
       });
-      if (res.data.success) {
-        const createdStore = res.data.data;
-        setSuccessMsg(`Medical Store "${newStoreName}" registered successfully!`);
+      if (res.data?.success) {
+        const created = res.data.data;
+        const updated = [...customers, created];
+        setCustomers(updated);
         setShowQuickStoreModal(false);
         setNewStoreName('');
         setNewOwnerName('');
         setNewStorePhone('');
         setNewStoreAddress('');
-        
-        // Refresh customer list and select the newly created one
-        const updatedList = [...customers, createdStore];
-        setCustomers(updatedList);
-        handleCustomerChange(createdStore._id, updatedList);
+        setToast({ type: 'success', message: `${created.storeName} added and selected.` });
+        selectStore(created._id, updated, true);
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to add store');
+      setError(err.response?.data?.message || 'Could not add store. Check the details and retry.');
     }
   };
 
-  const handleSelectMedicine = async (med) => {
-    setSelectedMedicine(med);
-    setSearchQuery(med.brandName);
-    setTpPrice(med.pricing?.tpPerBox || 0);
-    setDiscountPercent(med.pricing?.defaultTradeDiscount || 0);
+  const storeOptions = useMemo(
+    () =>
+      customers
+        .filter((c) => c.isActive !== false)
+        .map((c) => ({
+          id: c._id,
+          label: c.storeName,
+          sublabel: `${c.routeArea || 'No route'}${c.phone ? ` · ${c.phone}` : ''}`,
+          rightText: `Bal: Rs ${Number(c.currentBalance || 0).toLocaleString()}`,
+          rightSubtext: `Limit: Rs ${Number(c.creditLimit || 0).toLocaleString()}`,
+          avatarName: c.storeName,
+          searchText: `${c.ownerName || ''} ${c.drugLicenseNo || ''}`,
+        })),
+    [customers]
+  );
 
-    try {
-      const bRes = await api.get(`/medicines/${med._id}/batches`);
-      if (bRes.data.success) {
-        setAvailableBatches(bRes.data.data);
-        setSelectedBatchId('');
-      }
-    } catch (err) {
-      console.error(err);
-    }
+  const medicineOptions = useMemo(
+    () =>
+      medicines
+        .filter((m) => m.isActive !== false)
+        .map((m) => ({
+          id: m._id,
+          label: m.brandName,
+          sublabel: `${m.genericFormula || 'Medicine'} · ${m.company?.name || 'Company'}`,
+          rightText: `Rs ${Number(m.pricing?.tpPerBox || 0).toFixed(2)}/box`,
+          rightSubtext: `Stock: ${m.totalStockBoxes ?? 0} boxes`,
+          avatarName: m.company?.name || m.brandName,
+          avatarSrc: m.company?.logo || '',
+          searchText: `${m.genericFormula || ''} ${m.company?.name || ''}`,
+        })),
+    [medicines]
+  );
 
-    boxQtyInputRef.current?.focus();
-  };
-
-  const currentBoxes = Math.floor(Math.max(0, Number(boxQty) || 0));
-  const currentGross = currentBoxes * (Number(tpPrice) || 0);
-  const currentDiscountAmount = (currentGross * (Number(discountPercent) || 0)) / 100;
-  const currentNet = currentGross - currentDiscountAmount;
-
-  const handleAddToCart = () => {
-    if (!selectedMedicine) {
-      setError('Please select a medicine');
-      return;
-    }
-    if (currentBoxes <= 0 && (!bonusBoxes || Number(bonusBoxes) <= 0)) {
-      setError('Please enter at least 1 whole box');
-      return;
-    }
-
-    const selectedBatch = availableBatches.find(b => b._id === selectedBatchId);
-
-    const newItem = {
-      medicineId: selectedMedicine._id,
-      brandName: selectedMedicine.brandName,
-      genericFormula: selectedMedicine.genericFormula,
-      manualBatchId: selectedBatchId || null,
-      batchNumber: selectedBatch?.batchNumber || 'FEFO AUTO',
-      expiryDate: selectedBatch?.expiryDate || new Date(),
-      boxes: currentBoxes,
-      bonusBoxes: Math.floor(Number(bonusBoxes) || 0),
-      tpPriceBox: Number(tpPrice) || selectedMedicine.pricing.tpPerBox,
-      mrpPriceBox: selectedBatch?.mrpPriceBox || selectedMedicine.pricing.mrpPerBox,
-      discountPercent: Number(discountPercent) || 0,
-      grossAmount: currentGross,
-      discountAmount: currentDiscountAmount,
-      lineTotal: currentNet
-    };
-
-    setCartItems([...cartItems, newItem]);
-    
-    setSelectedMedicine(null);
-    setSearchQuery('');
-    setBoxQty('');
-    setBonusBoxes('');
-    setAvailableBatches([]);
-    setSelectedBatchId('');
-    setError('');
-  };
-
-  const handleRemoveFromCart = (index) => {
-    setCartItems(cartItems.filter((_, i) => i !== index));
-  };
-
-  const cartGross = cartItems.reduce((sum, item) => sum + item.grossAmount, 0);
-  const cartDiscount = cartItems.reduce((sum, item) => sum + item.discountAmount, 0);
-  const cartNet = cartGross - cartDiscount;
-
-  const currentBalance = selectedCustomer?.currentBalance || 0;
-  const creditLimit = selectedCustomer?.creditLimit || 50000;
-  const isCredit = paymentMode === 'credit';
-  const effectivePaid = isCredit ? (Number(paidAmount) || 0) : cartNet;
-  const creditToAdd = isCredit ? Math.max(0, cartNet - effectivePaid) : 0;
-  const projectedBalance = currentBalance + creditToAdd;
-  const isCreditExceeded = projectedBalance > creditLimit;
-
-  const handleGenerateInvoice = async () => {
-    if (!selectedCustomerId) {
-      setError('Please select a Medical Store');
-      return;
-    }
-    if (cartItems.length === 0) {
-      setError('Cart is empty. Add at least one medicine');
-      return;
-    }
-
-    setLoading(true);
-    setError('');
-    setSuccessMsg('');
-
-    try {
-      const payload = {
-        customerId: selectedCustomerId,
-        items: cartItems,
-        paymentMode,
-        paidAmount: paymentMode === 'cash' ? 0 : effectivePaid,
-        notes
-      };
-
-      const res = await api.post('/sales', payload);
-      if (res.data.success) {
-        setSuccessMsg(`Invoice #${res.data.data.invoiceNumber} created successfully!`);
-        setPrintedInvoice({
-          ...res.data.data,
-          items: res.data.data.items.map(item => ({ ...item,
-            medicine: medicines.find(medicine => medicine._id === item.medicine) || item.medicine
-          })),
-          customer: selectedCustomer
-        });
-        setIsPrintModalOpen(true);
-        setCartItems([]);
-        setPaidAmount('');
-        setNotes('');
-        fetchInitialData();
-        fetchRecentBills();
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to create invoice');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const filteredMedicines = searchQuery.trim() === '' ? [] : medicines.filter(m => 
-    m.brandName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (m.genericFormula || '').toLowerCase().includes(searchQuery.toLowerCase())
-  ).slice(0, 6);
+  const overCreditLimit =
+    selectedCustomer &&
+    Number(selectedCustomer.currentBalance || 0) + balanceDue >
+      Number(selectedCustomer.creditLimit || 0);
 
   return (
-    <div className="space-y-6">
-      
-      {/* Top Banner & Hotkey Bar */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row items-center justify-between gap-4 shadow-xl">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
-            <Receipt className="w-5 h-5" />
-          </div>
+    <div className="space-y-4">
+      <Toast toast={toast} onClose={() => setToast(null)} />
+
+      {/* Top Header Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          {onBack && (
+            <Button variant="secondary" size="sm" icon={ArrowLeft} shortcut="Esc" onClick={onBack}>
+              Back
+            </Button>
+          )}
           <div>
-            <h1 className="text-lg font-black text-white flex items-center gap-2">
-              Wholesale Fast Billing POS
-              <span className="text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                FEFO Auto Engine Active
-              </span>
+            <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <Receipt size={20} className="text-[var(--primary)]" aria-hidden="true" />
+              New Invoice
             </h1>
-            <p className="text-xs text-slate-400">High-speed whole-box invoicing for pharmacies & medical stores</p>
+            <p className="text-xs text-[var(--text-muted)]">
+              {todayDisplay} · Pick store → type medicine → Enter → Qty → Enter
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2 text-[11px] font-mono text-slate-400 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
-          <span className="flex items-center gap-1"><kbd className="bg-slate-800 text-emerald-300 px-1.5 py-0.5 rounded border border-slate-700">F4</kbd> Search Med</span>
-          <span className="text-slate-700">•</span>
-          <span className="flex items-center gap-1"><kbd className="bg-slate-800 text-emerald-300 px-1.5 py-0.5 rounded border border-slate-700">Enter</kbd> Add Item</span>
-          <span className="text-slate-700">•</span>
-          <span className="flex items-center gap-1"><kbd className="bg-slate-800 text-emerald-300 px-1.5 py-0.5 rounded border border-slate-700">Tab</kbd> Next Field</span>
+        <div className="flex items-center gap-2">
+          {printedInvoice && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Printer}
+              shortcut="Ctrl+P"
+              onClick={() => setIsPrintModalOpen(true)}
+            >
+              Print Last ({printedInvoice.invoiceNumber})
+            </Button>
+          )}
         </div>
       </div>
 
       {error && (
-        <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-400 font-medium flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0" /> {error}
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-400 font-medium flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> {successMsg}
-        </div>
-      )}
-
-      {/* Helpful First-Time Empty State Banner */}
-      {customers.length === 0 && (
-        <div className="bg-gradient-to-r from-amber-950/70 to-slate-900 border border-amber-800/40 rounded-2xl p-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <ShoppingBag className="w-6 h-6 text-amber-400 flex-shrink-0" />
-            <div>
-              <p className="text-xs font-bold text-white">Koi Medical Store registered nahi hai</p>
-              <p className="text-[11px] text-slate-400">Invoice banane ke liye pehle Medical Store add karein.</p>
-            </div>
-          </div>
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-4 py-3 text-sm font-medium text-[var(--danger-text)]"
+        >
+          <AlertTriangle size={18} className="shrink-0" aria-hidden="true" />
+          <span className="flex-1">{error}</span>
           <button
-            onClick={() => setShowQuickStoreModal(true)}
-            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs flex items-center gap-1 shadow-md whitespace-nowrap"
+            type="button"
+            onClick={() => setError('')}
+            className="text-xs font-bold underline cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" /> + Quick Add Store
+            Dismiss
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        <div className="lg:col-span-2 space-y-6">
-          
-          {/* Customer Selection & Khata Status */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <ShoppingBag className="w-4 h-4 text-emerald-400" /> Select Medical Store / Customer
-              </label>
-              <button
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* Left: Store + Fast Entry + Items Table */}
+        <div className="space-y-4">
+          {/* 1. Store Selection */}
+          <Card padding="p-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-[260px] flex-1">
+                <SearchSelect
+                  ref={storeInputRef}
+                  label="Medical Store"
+                  items={storeOptions}
+                  value={selectedCustomerId}
+                  recentIds={recentStoreIds}
+                  onChange={(id) => selectStore(id, customers, true)}
+                  placeholder="Type store name or area…"
+                  emptyMessage="No medical store found. Click '+ New Store' to add one."
+                />
+              </div>
+              <Button
+                variant="secondary"
+                size="md"
+                icon={Plus}
                 onClick={() => setShowQuickStoreModal(true)}
-                className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
               >
-                <Plus className="w-3.5 h-3.5" /> + Add New Store
-              </button>
+                New Store
+              </Button>
             </div>
-
-            <select
-              value={selectedCustomerId}
-              onChange={(e) => handleCustomerChange(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white font-medium focus:border-emerald-500 focus:outline-none"
-            >
-              {customers.length === 0 ? (
-                <option value="">-- No Stores Found (Click '+ Add New Store') --</option>
-              ) : (
-                customers.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.storeName} — ({c.routeArea}) | Bal: Rs. {c.currentBalance?.toLocaleString()}
-                  </option>
-                ))
-              )}
-            </select>
 
             {selectedCustomer && (
-              <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Drug License</span>
-                  <span className="text-slate-200 font-mono font-bold">{selectedCustomer.drugLicenseNo || 'DL-PENDING'}</span>
-                </div>
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Current Balance (Udhaar)</span>
-                  <span className={`font-mono font-bold ${selectedCustomer.currentBalance > selectedCustomer.creditLimit ? 'text-red-400' : 'text-amber-300'}`}>
-                    Rs. {Number(selectedCustomer.currentBalance || 0).toLocaleString()}
-                  </span>
-                </div>
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Credit Limit</span>
-                  <span className="text-emerald-400 font-mono font-bold">
-                    Rs. {Number(selectedCustomer.creditLimit || 0).toLocaleString()} ({selectedCustomer.creditDays || 15}d)
-                  </span>
-                </div>
+              <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-3 text-xs">
+                <Badge
+                  tone={
+                    Number(selectedCustomer.currentBalance || 0) >
+                    Number(selectedCustomer.creditLimit || 0)
+                      ? 'danger'
+                      : 'neutral'
+                  }
+                >
+                  Current Balance: {money(selectedCustomer.currentBalance)}
+                </Badge>
+                <Badge tone="teal">
+                  Credit Limit: {money(selectedCustomer.creditLimit)} ({selectedCustomer.creditDays || 15}d)
+                </Badge>
+                <span className="text-[var(--text-muted)]">
+                  License: {selectedCustomer.drugLicenseNo || 'Pending'}
+                </span>
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* Medicine Search & Wholesale Box Selector */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-emerald-400" /> Fast Product Punching (FEFO Auto-Allocated)
-              </h3>
-              {medicines.length === 0 && (
-                <a
-                  href="/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[11px] font-bold text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Register Medicine in Admin
-                </a>
-              )}
-            </div>
-
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
-              <input
-                ref={medSearchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  if (selectedMedicine && e.target.value !== selectedMedicine.brandName) {
-                    setSelectedMedicine(null);
-                  }
-                }}
-                placeholder="Search Medicine by Brand Name or Generic Formula (Press F4)..."
-                className="w-full bg-slate-950 border border-slate-700 pl-10 pr-4 py-2.5 rounded-xl text-sm text-white focus:border-emerald-500 focus:outline-none"
+          {/* 2. Fast Medicine Entry Bar */}
+          <Card padding="p-4" className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_120px_auto] sm:items-end">
+              <SearchSelect
+                ref={medSearchRef}
+                label="Medicine (Press F5 anytime)"
+                items={medicineOptions}
+                value={selectedMedicineId}
+                recentIds={recentMedIds}
+                onChange={handleSelectMedicine}
+                placeholder="Type medicine brand or formula…"
+                emptyMessage="No medicine matched your search."
               />
 
-              {filteredMedicines.length > 0 && !selectedMedicine && (
-                <div className="absolute top-12 left-0 right-0 z-20 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden divide-y divide-slate-800">
-                  {filteredMedicines.map((med) => (
-                    <button
-                      key={med._id}
-                      type="button"
-                      onClick={() => handleSelectMedicine(med)}
-                      className="w-full p-3 text-left hover:bg-slate-800 flex items-center justify-between transition group"
-                    >
-                      <div>
-                        <p className="text-sm font-bold text-white group-hover:text-emerald-300">{med.brandName}</p>
-                        <p className="text-xs text-slate-400">{med.genericFormula} • {med.company?.name}</p>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-xs font-mono font-bold text-emerald-400">TP: Rs. {med.pricing?.tpPerBox}/box</span>
-                        <span className="block text-[10px] text-slate-400">1 Ctn = {med.packaging?.boxesPerCarton || 20} Boxes</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <Input
+                ref={qtyInputRef}
+                label="Qty (Boxes)"
+                type="number"
+                min="1"
+                value={boxQty}
+                onChange={(e) => setBoxQty(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddToCart();
+                  }
+                }}
+                placeholder="e.g. 5"
+                className="text-center font-bold tabular-nums"
+              />
+
+              <Button
+                variant="primary"
+                size="md"
+                icon={Plus}
+                shortcut="Enter"
+                onClick={handleAddToCart}
+              >
+                Add
+              </Button>
             </div>
 
             {selectedMedicine && (
-              <div className="bg-slate-950 p-4 rounded-xl border border-emerald-500/30 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                  <div>
-                    <span className="text-sm font-bold text-emerald-300">{selectedMedicine.brandName}</span>
-                    <span className="text-xs text-slate-400 ml-2">({selectedMedicine.genericFormula})</span>
-                  </div>
-                  <div className="text-xs font-mono text-slate-400">
-                    Packing: 1 Carton = {selectedMedicine.packaging?.boxesPerCarton || 20} Whole Boxes
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1">
-                      Batch (FEFO Earliest First)
-                    </label>
-                    <select
-                      value={selectedBatchId}
-                      onChange={(e) => setSelectedBatchId(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
-                    >
-                      <option value="">FEFO AUTO (Earliest Expiry First)</option>
-                      {availableBatches.map(b => (
-                        <option key={b._id} value={b._id}>
-                          {b.batchNumber} (Exp: {new Date(b.expiryDate).toLocaleDateString()}) - Avail: {b.totalBoxesAvailable} boxes
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1">TP Rate (Rs/box)</label>
-                      <input
-                        type="number"
-                        value={tpPrice}
-                        onChange={(e) => setTpPrice(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white text-right"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1">Trade Disc %</label>
-                      <input
-                        type="number"
-                        value={discountPercent}
-                        onChange={(e) => setDiscountPercent(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white text-right"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Quantity (Whole Boxes)</label>
-                    <input
-                      ref={boxQtyInputRef}
-                      type="number"
-                      min="1"
-                      value={boxQty}
-                      onChange={(e) => setBoxQty(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleAddToCart()}
-                      placeholder="e.g. 5 boxes"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono text-white text-center"
+              <div className="rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <Avatar
+                      name={selectedMedicine.company?.name || selectedMedicine.brandName}
+                      src={selectedMedicine.company?.logo}
+                      size="sm"
                     />
+                    <span className="font-bold text-[var(--text-primary)]">
+                      {selectedMedicine.brandName}
+                    </span>
+                    <span className="text-[var(--text-muted)]">
+                      Rate: {money(tpPrice)} · Disc: {discountPercent || 0}%
+                    </span>
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-emerald-400 uppercase mb-1">Scheme Free Bonus Boxes</label>
-                    <input
+
+                  <button
+                    type="button"
+                    onClick={() => setShowLineMore((v) => !v)}
+                    className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                  >
+                    {showLineMore ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    <span>More options (Rate / Bonus / Batch)</span>
+                  </button>
+                </div>
+
+                {showLineMore && (
+                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-4">
+                    <Input
+                      label="Rate (Rs/box)"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={tpPrice}
+                      onChange={(e) => setTpPrice(e.target.value)}
+                    />
+                    <Input
+                      label="Discount %"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      value={discountPercent}
+                      onChange={(e) => setDiscountPercent(e.target.value)}
+                    />
+                    <Input
+                      label="Free Bonus Boxes"
                       type="number"
                       min="0"
                       value={bonusBoxes}
                       onChange={(e) => setBonusBoxes(e.target.value)}
-                      placeholder="e.g. 1 (10+1 free)"
-                      className="w-full bg-slate-900 border border-emerald-600/40 rounded-lg px-3 py-2 text-sm font-mono text-emerald-300 text-center"
+                      placeholder="0"
                     />
+                    <Select
+                      label="Batch (FEFO Auto)"
+                      value={selectedBatchId}
+                      onChange={(e) => setSelectedBatchId(e.target.value)}
+                    >
+                      <option value="">Auto (Earliest Expiry)</option>
+                      {availableBatches.map((b) => (
+                        <option key={b._id} value={b._id}>
+                          {b.batchNumber} ({b.totalBoxesAvailable} bx · Exp{' '}
+                          {new Date(b.expiryDate).toLocaleDateString('en-PK')})
+                        </option>
+                      ))}
+                    </Select>
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                  <div className="text-xs font-mono text-slate-300">
-                    Total: <strong className="text-emerald-300">{currentBoxes} Boxes</strong> = <strong className="text-emerald-400 font-bold">Rs. {currentNet.toFixed(2)}</strong>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddToCart}
-                    className="px-5 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs rounded-lg flex items-center gap-1.5 transition shadow-md shadow-emerald-500/20"
-                  >
-                    <Plus className="w-4 h-4" /> Add Item (Enter)
-                  </button>
-                </div>
+                )}
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* Invoice Items Grid */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-              <span>Invoice Items ({cartItems.length})</span>
-              <span className="font-mono text-slate-300">Subtotal: Rs. {cartNet.toFixed(2)}</span>
-            </h3>
+          {/* 3. Invoice Items List */}
+          <Card padding="p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-bold text-[var(--text-primary)]">
+                Invoice Items ({cartItems.length})
+              </h2>
+              {cartItems.length > 0 && (
+                <span className="text-sm font-bold text-[var(--primary)] tabular-nums">
+                  Subtotal: {money(cartNet)}
+                </span>
+              )}
+            </div>
 
             {cartItems.length === 0 ? (
-              <div className="text-center py-10 text-slate-500 text-xs">
-                No items added to invoice yet. Search medicine and press Enter to add.
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] py-10 px-4 text-center space-y-2">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                  No medicines added yet
+                </p>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Type a medicine name above, press Enter, type quantity, and press Enter.
+                </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
+              <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+                <table className="w-full border-collapse text-sm">
                   <thead>
-                    <tr className="border-b border-slate-800 text-slate-400 font-semibold text-[11px]">
-                      <th className="py-2 px-2">#</th>
-                      <th className="py-2 px-2">Medicine</th>
-                      <th className="py-2 px-2">Batch</th>
-                      <th className="py-2 px-2 text-right">Boxes</th>
-                      <th className="py-2 px-2 text-right">Bonus</th>
-                      <th className="py-2 px-2 text-right">TP / Box</th>
-                      <th className="py-2 px-2 text-right">Disc</th>
-                      <th className="py-2 px-2 text-right">Total</th>
-                      <th className="py-2 px-2 text-center">Action</th>
+                    <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)]/70 text-xs font-bold uppercase text-[var(--text-secondary)]">
+                      <th className="px-3 py-2.5 text-left">#</th>
+                      <th className="px-3 py-2.5 text-left">Medicine</th>
+                      <th className="px-3 py-2.5 text-right">Boxes</th>
+                      <th className="px-3 py-2.5 text-right">Rate</th>
+                      <th className="px-3 py-2.5 text-right">Disc</th>
+                      <th className="px-3 py-2.5 text-right">Total</th>
+                      <th className="px-3 py-2.5 text-center">Remove</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60 font-mono">
+                  <tbody className="divide-y divide-[var(--border)]">
                     {cartItems.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-slate-800/40">
-                        <td className="py-2.5 px-2 text-slate-500">{idx + 1}</td>
-                        <td className="py-2.5 px-2 font-sans font-medium text-white">{item.brandName}</td>
-                        <td className="py-2.5 px-2 text-teal-300 text-[11px]">{item.batchNumber}</td>
-                        <td className="py-2.5 px-2 text-right text-white font-bold">{item.boxes} bx</td>
-                        <td className="py-2.5 px-2 text-right text-emerald-400 font-bold">{item.bonusBoxes > 0 ? `+${item.bonusBoxes}` : '-'}</td>
-                        <td className="py-2.5 px-2 text-right text-slate-300">Rs. {item.tpPriceBox.toFixed(2)}</td>
-                        <td className="py-2.5 px-2 text-right text-slate-400">{item.discountPercent}%</td>
-                        <td className="py-2.5 px-2 text-right font-bold text-emerald-400">Rs. {item.lineTotal.toFixed(2)}</td>
-                        <td className="py-2.5 px-2 text-center font-sans">
+                      <tr key={idx} className="hover:bg-[var(--bg-subtle)]/50">
+                        <td className="px-3 py-2.5 text-[var(--text-muted)] tabular-nums">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <Avatar
+                              name={item.companyName || item.brandName}
+                              src={item.companyLogo}
+                              size="sm"
+                            />
+                            <div>
+                              <span className="block font-semibold text-[var(--text-primary)]">
+                                {item.brandName}
+                              </span>
+                              <span className="block text-xs text-[var(--text-muted)]">
+                                {item.batchNumber}
+                                {item.bonusBoxes > 0 ? ` · +${item.bonusBoxes} free` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-bold tabular-nums">
+                          {item.boxes}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">
+                          {money(item.tpPriceBox)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-[var(--text-muted)] tabular-nums">
+                          {item.discountPercent}%
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-bold text-[var(--text-primary)] tabular-nums">
+                          {money(item.lineTotal)}
+                        </td>
+                        <td className="px-3 py-2.5 text-center">
                           <button
                             type="button"
-                            onClick={() => handleRemoveFromCart(idx)}
-                            className="text-red-400 hover:text-red-300 p-1"
+                            onClick={() => handleRemoveItem(idx)}
+                            aria-label={`Remove ${item.brandName}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 size={16} aria-hidden="true" />
                           </button>
                         </td>
                       </tr>
@@ -602,250 +749,172 @@ export default function FastBillingTerminal() {
                 </table>
               </div>
             )}
-          </div>
-
+          </Card>
         </div>
 
-        {/* Right Checkout Column */}
-        <div className="space-y-6">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5 shadow-xl">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-emerald-400" /> Payment & Checkout
-            </h3>
+        {/* Right: Sticky Live Totals & Save */}
+        <div className="lg:sticky lg:top-20 lg:self-start space-y-4">
+          <Card padding="p-5" className="space-y-4">
+            <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <CreditCard size={18} className="text-[var(--primary)]" aria-hidden="true" />
+              Bill Summary
+            </h2>
 
-            <div className="space-y-2.5 text-xs bg-slate-950 p-4 rounded-xl border border-slate-800 font-mono">
-              <div className="flex justify-between text-slate-400">
-                <span>Gross Total:</span>
-                <span>Rs. {cartGross.toFixed(2)}</span>
+            <div className="space-y-2 rounded-xl bg-[var(--bg-subtle)] p-4 text-sm">
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>Gross Total</span>
+                <span className="tabular-nums">{money(cartGross)}</span>
               </div>
-              <div className="flex justify-between text-emerald-400">
-                <span>Trade Discounts:</span>
-                <span>- Rs. {cartDiscount.toFixed(2)}</span>
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>Discount</span>
+                <span className="tabular-nums">- {money(cartDiscount)}</span>
               </div>
-              <div className="flex justify-between text-base font-bold text-white border-t border-slate-800 pt-2">
-                <span>Net Bill Amount:</span>
-                <span className="text-emerald-300">Rs. {cartNet.toFixed(2)}</span>
+              <div className="flex justify-between border-t border-[var(--border)] pt-2.5 text-lg font-bold text-[var(--text-primary)]">
+                <span>Net Bill</span>
+                <span className="text-[var(--primary)] tabular-nums">{money(cartNet)}</span>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-[11px] font-bold text-slate-400 uppercase">Payment Mode</label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('credit')}
-                  className={`p-2.5 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                    paymentMode === 'credit'
-                      ? 'bg-purple-600/30 border-purple-500 text-purple-200'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800'
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5" /> Credit (Udhaar)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('cash')}
-                  className={`p-2.5 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                    paymentMode === 'cash'
-                      ? 'bg-emerald-600/30 border-emerald-500 text-emerald-200'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800'
-                  }`}
-                >
-                  <DollarSign className="w-3.5 h-3.5" /> Cash Sale
-                </button>
-              </div>
-            </div>
+            <Select
+              label="Payment Method"
+              value={paymentMode}
+              onChange={(e) => setPaymentMode(e.target.value)}
+            >
+              <option value="credit">Credit (Udhaar)</option>
+              <option value="cash">Cash (Paid in Full)</option>
+              <option value="online">Bank Transfer / Online</option>
+              <option value="cheque">Cheque</option>
+            </Select>
 
-            {paymentMode === 'credit' && (
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1">
-                  Cash Paid Now (Optional)
-                </label>
-                <input
-                  type="number"
-                  value={paidAmount}
-                  onChange={(e) => setPaidAmount(e.target.value)}
-                  placeholder="Rs. 0"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2 text-xs font-mono text-white"
-                />
-              </div>
+            {paymentMode !== 'cash' && (
+              <Input
+                label="Paid Now (Rs)"
+                type="number"
+                min="0"
+                max={Math.round(cartNet * 100) / 100}
+                step="0.01"
+                value={paidAmount}
+                onChange={(e) => setPaidAmount(e.target.value)}
+                placeholder="0"
+                className="tabular-nums"
+              />
             )}
 
-            {isCredit && isCreditExceeded && (
-              <div className="p-3 bg-red-500/15 border border-red-500/40 rounded-xl space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-red-400">
-                  <AlertTriangle className="w-4 h-4" /> Credit Limit Warning!
-                </div>
-                <p className="text-[11px] text-red-300">
-                  Projected balance: <strong>Rs. {projectedBalance.toLocaleString()}</strong> exceeds limit of <strong>Rs. {creditLimit.toLocaleString()}</strong>.
-                </p>
-              </div>
+            <div className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3.5 py-2.5 text-sm">
+              <span className="font-medium text-[var(--text-secondary)]">Balance Due</span>
+              <strong
+                className={`text-base tabular-nums ${
+                  balanceDue > 0 ? 'text-[var(--warning-text)]' : 'text-[var(--success-text)]'
+                }`}
+              >
+                {money(balanceDue)}
+              </strong>
+            </div>
+
+            {overCreditLimit && (
+              <p className="rounded-xl border border-[var(--warning)]/40 bg-[var(--warning-soft)] px-3 py-2 text-xs font-medium text-[var(--warning-text)]">
+                This bill will put {selectedCustomer.storeName} over their credit limit.
+              </p>
             )}
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1">Invoice Notes</label>
-              <textarea
-                rows="2"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional remarks..."
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-200"
-              />
-            </div>
-
-            <button
-              type="button"
-              disabled={loading || cartItems.length === 0}
-              onClick={handleGenerateInvoice}
-              className="w-full py-3.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-600 hover:to-teal-700 text-slate-950 font-black text-sm rounded-xl shadow-xl shadow-emerald-500/20 transition disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {loading ? 'Processing FEFO...' : (
-                <>
-                  <Printer className="w-4 h-4" /> Save & Print Invoice (A4 / A5)
-                </>
-              )}
-            </button>
-          </div>
-
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Recent Sales Invoices
-            </h4>
-            <div className="space-y-2">
-              {recentBills.map(b => (
-                <div
-                  key={b._id}
-                  className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 flex items-center justify-between text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-white">{b.customer?.storeName || 'Store'}</p>
-                    <p className="text-[10px] font-mono text-slate-400">#{b.invoiceNumber} • Rs. {b.netAmount?.toLocaleString()}</p>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setPrintedInvoice(b);
-                      setIsPrintModalOpen(true);
-                    }}
-                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300"
-                    title="Print Invoice"
-                  >
-                    <Printer className="w-4 h-4" />
-                  </button>
+              <button
+                type="button"
+                onClick={() => setShowCheckoutMore((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                {showCheckoutMore ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <span>More options (Invoice note)</span>
+              </button>
+              {showCheckoutMore && (
+                <div className="mt-2">
+                  <Input
+                    label="Note (optional)"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Delivery instructions or remarks…"
+                  />
                 </div>
-              ))}
+              )}
             </div>
-          </div>
 
+            <Button
+              variant="primary"
+              size="lg"
+              icon={CheckCircle2}
+              shortcut="F9"
+              disabled={saving || cartItems.length === 0}
+              onClick={handleSaveInvoice}
+              className="w-full"
+            >
+              {saving ? 'Saving Invoice…' : 'Save Invoice'}
+            </Button>
+          </Card>
         </div>
-
       </div>
 
-      {/* Quick Add Medical Store Modal */}
-      {showQuickStoreModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4 text-emerald-400" /> Quick Add Medical Store
-            </h3>
-
-            <form onSubmit={handleQuickAddCustomer} className="space-y-3">
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Store Name</label>
-                <input
-                  type="text"
-                  required
-                  value={newStoreName}
-                  onChange={(e) => setNewStoreName(e.target.value)}
-                  placeholder="e.g. Al-Shifa Pharmacy"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Owner Name</label>
-                  <input
-                    type="text"
-                    value={newOwnerName}
-                    onChange={(e) => setNewOwnerName(e.target.value)}
-                    placeholder="e.g. Dr. Asif"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Phone</label>
-                  <input
-                    type="text"
-                    required
-                    value={newStorePhone}
-                    onChange={(e) => setNewStorePhone(e.target.value)}
-                    placeholder="0300-1234567"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Route / Area</label>
-                  <input
-                    type="text"
-                    required
-                    value={newStoreRoute}
-                    onChange={(e) => setNewStoreRoute(e.target.value)}
-                    placeholder="Saddar"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Credit Limit (Rs)</label>
-                  <input
-                    type="number"
-                    value={newStoreLimit}
-                    onChange={(e) => setNewStoreLimit(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs font-mono text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Address</label>
-                <input
-                  type="text"
-                  required
-                  value={newStoreAddress}
-                  onChange={(e) => setNewStoreAddress(e.target.value)}
-                  placeholder="Shop #, Street, City"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowQuickStoreModal(false)}
-                  className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-lg shadow-emerald-600/20"
-                >
-                  Save & Select Store
-                </button>
-              </div>
-            </form>
+      {/* Quick Add Store Modal */}
+      <Modal
+        isOpen={showQuickStoreModal}
+        onClose={() => setShowQuickStoreModal(false)}
+        title="Add New Medical Store"
+        subtitle="Register a store and select it right away for billing."
+        size="sm"
+      >
+        <form onSubmit={handleQuickAddStore} className="space-y-3">
+          <Input
+            label="Store Name"
+            required
+            value={newStoreName}
+            onChange={(e) => setNewStoreName(e.target.value)}
+            placeholder="e.g. Al-Shifa Pharmacy"
+          />
+          <Input
+            label="Phone Number"
+            required
+            value={newStorePhone}
+            onChange={(e) => setNewStorePhone(e.target.value)}
+            placeholder="0300-1234567"
+          />
+          <Input
+            label="Route / Area"
+            value={newStoreRoute}
+            onChange={(e) => setNewStoreRoute(e.target.value)}
+          />
+          <Input
+            label="Owner Name (optional)"
+            value={newOwnerName}
+            onChange={(e) => setNewOwnerName(e.target.value)}
+          />
+          <Input
+            label="Address (optional)"
+            value={newStoreAddress}
+            onChange={(e) => setNewStoreAddress(e.target.value)}
+          />
+          <Input
+            label="Credit Limit (Rs)"
+            type="number"
+            value={newStoreLimit}
+            onChange={(e) => setNewStoreLimit(e.target.value)}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setShowQuickStoreModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              Save & Select Store
+            </Button>
           </div>
-        </div>
+        </form>
+      </Modal>
+
+      {printedInvoice && (
+        <InvoicePrintModal
+          invoice={printedInvoice}
+          isOpen={isPrintModalOpen}
+          onClose={() => setIsPrintModalOpen(false)}
+        />
       )}
-
-      <InvoicePrintModal
-        invoice={printedInvoice}
-        isOpen={isPrintModalOpen}
-        onClose={() => setIsPrintModalOpen(false)}
-      />
-
     </div>
   );
 }

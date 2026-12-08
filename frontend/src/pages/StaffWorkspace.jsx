@@ -83,11 +83,18 @@ export default function StaffWorkspace({ role }) {
 
   useEffect(() => { if (!salesman) loadCatalog(); }, [salesman]);
 
-  const sections = salesman ? [['sales', 'My sales', FileText], ['collections', 'My collections', CreditCard]] : [
-    ['billing', 'Fast Billing', Receipt], ['sales', 'Sales & Invoices', FileText],
-    ['purchases', 'Purchases', ShoppingBag], ['payments', 'Payments', CreditCard]
-  ];
-  return <WorkspaceLayout groups={[{ label: 'Workspace', sections }]} active={tab} onSelect={setTab}>
+  const sections = salesman
+    ? [
+        { key: 'sales', label: 'My Sales', icon: FileText },
+        { key: 'collections', label: 'My Collections', icon: CreditCard },
+      ]
+    : [
+        { key: 'billing', label: 'New Invoice', shortcut: 'F2', icon: Receipt },
+        { key: 'sales', label: 'Sales & Invoices', icon: FileText },
+        { key: 'purchases', label: 'New Purchase', shortcut: 'F3', icon: ShoppingBag },
+        { key: 'payments', label: 'Receive Payment', shortcut: 'F4', icon: CreditCard },
+      ];
+  return <WorkspaceLayout primaryNav={sections} active={tab} onSelect={setTab}>
     {error && <p role="alert">{error}</p>}
     {tab === 'billing' && <FastBillingTerminal />}
     {['sales', 'purchases'].includes(tab) && <Operations key={tab} mode={tab} {...catalog} onSaved={loadCatalog} readOnly={salesman} />}

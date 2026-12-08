@@ -1,5 +1,9 @@
+import HomeView from './HomeView';
 import WorkspaceLayout from '../components/WorkspaceLayout';
-import { LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList } from 'lucide-react';
+import {
+  LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList,
+  Wallet, Search, Database
+} from 'lucide-react';
 import AuditLog from '../components/AuditLog';
 import StaffAccounts from '../components/StaffAccounts';
 import BusinessSettings from '../components/BusinessSettings';
@@ -36,12 +40,33 @@ import {
   Truck
 } from 'lucide-react';
 
-const workspaceGroups = [
-  { label: 'Workspace', sections: [['overview', 'Overview', LayoutDashboard], ['billing', 'Fast Billing', Receipt], ['sales', 'Sales & Invoices', FileText], ['purchases', 'Purchases', ShoppingBag]] },
-  { label: 'Inventory', sections: [['inventory', 'Stock & Reorder', Boxes], ['expiry', 'Expiry Alerts', Clock], ['warehouse', 'Stock & Dispatch', Warehouse], ['delivery', 'Delivery & Collections', Truck], ['returns', 'Returns & Claims', RotateCcw]] },
-  { label: 'Directory', sections: [['master_company', 'Companies', Building2], ['master_medicine', 'Medicines', Pill], ['master_store', 'Medical Stores', Store]] },
-  { label: 'Finance', sections: [['statements', 'Party Statements', BookOpen], ['aging', 'Credit Aging', CreditCard], ['expenses', 'Expenses', DollarSign], ['fast_slow', 'Stock Movement', BarChart3], ['profit', 'Profit & Loss', TrendingUp]] },
-  { label: 'Administration', sections: [['import', 'Import Data', Upload], ['settings', 'Business Settings', Settings], ['users', 'Staff Accounts', Users], ['audit', 'Audit Log', ClipboardList]] }
+const primaryNav = [
+  { key: 'billing', label: 'New Invoice', shortcut: 'F2', icon: Receipt },
+  { key: 'inventory', label: 'Stock Search', shortcut: 'F5', icon: Search },
+  { key: 'payments', label: 'Receive Payment', shortcut: 'F4', icon: Wallet },
+  { key: 'purchases', label: 'New Purchase', shortcut: 'F3', icon: ShoppingBag },
+  { key: 'statements', label: 'Party Statements', icon: BookOpen },
+  { key: 'expiry', label: 'Expiry & Alerts', icon: Clock },
+  { key: 'profit', label: 'Reports', icon: TrendingUp },
+];
+
+const moreNav = [
+  { key: 'overview', label: 'Home Overview', icon: LayoutDashboard },
+  { key: 'sales', label: 'All Sales & Invoices', icon: FileText },
+  { key: 'returns', label: 'Returns & Claims', icon: RotateCcw },
+  { key: 'warehouse', label: 'Dispatch & Stock', icon: Warehouse },
+  { key: 'delivery', label: 'Delivery Sheets', icon: Truck },
+  { key: 'master_company', label: 'Companies', icon: Building2 },
+  { key: 'master_medicine', label: 'Medicines', icon: Pill },
+  { key: 'master_store', label: 'Medical Stores', icon: Store },
+  { key: 'aging', label: 'Credit Aging', icon: CreditCard },
+  { key: 'expenses', label: 'Expenses', icon: DollarSign },
+  { key: 'fast_slow', label: 'Stock Movement', icon: BarChart3 },
+  { key: 'import', label: 'Import Data', icon: Upload },
+  { key: 'backups', label: 'Backups', icon: Database },
+  { key: 'users', label: 'Staff Accounts', icon: Users },
+  { key: 'audit', label: 'Audit Log', icon: ClipboardList },
+  { key: 'settings', label: 'Business Settings', icon: Settings },
 ];
 
 export default function AdminDashboard() {
@@ -106,6 +131,29 @@ export default function AdminDashboard() {
   useEffect(() => {
     fetchDashboardData();
   }, [activeTab]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        setActiveTab('billing');
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        setActiveTab('purchases');
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        setSelectedPartyId((prev) => prev || customers[0]?._id || '');
+        setShowPaymentModal(true);
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        setActiveTab('inventory');
+      } else if (e.key === 'Escape' && !showPaymentModal && activeTab !== 'overview') {
+        setActiveTab('overview');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, showPaymentModal, customers]);
 
   const fetchDashboardData = async () => {
     setLoading(true);
@@ -270,124 +318,65 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleNavSelect = (key) => {
+    setInitialStoreId('');
+    if (key === 'payments') {
+      setSelectedPartyId((prev) => prev || customers[0]?._id || '');
+      setShowPaymentModal(true);
+      return;
+    }
+    setActiveTab(key);
+  };
+
   return (
-    <WorkspaceLayout groups={workspaceGroups} active={activeTab}
-      onSelect={key => { setInitialStoreId(''); setActiveTab(key); }}
-      action={activeTab !== 'billing' ? { key: 'billing', label: 'New invoice' } : null}>
+    <WorkspaceLayout
+      primaryNav={primaryNav}
+      moreNav={moreNav}
+      active={activeTab}
+      onSelect={handleNavSelect}
+      action={activeTab !== 'billing' ? { key: 'billing', label: 'New Invoice' } : null}
+    >
 
       {['inventory', 'purchases', 'sales', 'statements'].includes(activeTab) && <Operations key={activeTab} mode={activeTab} initialStoreId={activeTab === 'sales' ? initialStoreId : ''} companies={companies} customers={customers} medicines={medicines} onSaved={fetchDashboardData} canCancel={activeTab === 'sales'} />}
-      {activeTab === 'billing' && <FastBillingTerminal />}
+      {activeTab === 'billing' && <FastBillingTerminal onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}
       {activeTab === 'warehouse' && <WarehouseDashboard />}
       {activeTab === 'expiry' && <ExpiryAlerts />}
       {activeTab === 'delivery' && <DeliveryDashboard />}
       {activeTab === 'returns' && <Returns customers={customers} companies={companies} onSaved={fetchDashboardData} />}
       {activeTab === 'profit' && <ProfitReport />}
 
+      {activeTab === 'backups' && <Backups />}
       {activeTab === 'audit' && <AuditLog />}
       {activeTab === 'users' && <StaffAccounts />}
       {activeTab === 'settings' && <BusinessSettings />}
       {activeTab === 'import' && <DataImport onSaved={fetchDashboardData} />}
 
-      {activeTab === 'overview' && loading && !summary && <p role="status" className="text-slate-300">Loading overview…</p>}
       {loadError && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-700/60 bg-red-950/40 p-3 text-sm text-red-200">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-3.5 text-sm text-[var(--danger-text)]">
           <span>{loadError}</span>
-          <button type="button" onClick={fetchDashboardData} className="font-semibold underline" disabled={loading}>Retry</button>
+          <button type="button" onClick={fetchDashboardData} className="font-semibold underline cursor-pointer" disabled={loading}>Retry</button>
         </div>
       )}
       {msg && (
-        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-400 font-medium flex items-center justify-between">
+        <div role="status" className="p-3.5 bg-[var(--success-soft)] border border-[var(--success)]/30 rounded-xl text-sm text-[var(--success-text)] font-medium flex items-center justify-between">
           <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {msg}</span>
-          <button onClick={() => setMsg('')} className="text-slate-400 hover:text-white">✕</button>
+          <button type="button" onClick={() => setMsg('')} className="opacity-70 hover:opacity-100 cursor-pointer" aria-label="Dismiss">✕</button>
         </div>
       )}
 
-      {/* TAB 1: EXECUTIVE OVERVIEW */}
-      {activeTab === 'overview' && summary && (summary.nearExpiryCount > 0 || summary.expiredCount > 0) && (
-        <button type="button" onClick={() => setActiveTab('expiry')}
-          className="flex w-full items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-950/40 p-4 text-left text-amber-200">
-          <AlertTriangle className="h-5 w-5 shrink-0" />
-          <span>{summary.expiredCount} expired batches and {summary.nearExpiryCount} expiring within 30 days. View expiry dates.</span>
-        </button>
+      {activeTab === 'overview' && (
+        <HomeView
+          summary={summary}
+          dailySales={dailySales}
+          medicines={medicines}
+          loading={loading}
+          onNavigate={handleNavSelect}
+          onOpenPayment={() => {
+            setSelectedPartyId((prev) => prev || customers[0]?._id || '');
+            setShowPaymentModal(true);
+          }}
+        />
       )}
-
-      {activeTab === 'overview' && summary && (
-        <div className="space-y-6">
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              ['Sales today', summary.todaySales, 'sales', TrendingUp, summary.todayInvoicesCount + ' invoices'],
-              ['Profit today', summary.todayProfit, 'profit', DollarSign, 'View profit report'],
-              ['Receivables', summary.totalReceivables, 'aging', CreditCard, 'View store balances'],
-              ['Stock value', summary.totalInventoryValue, 'inventory', Boxes, (summary.totalInventoryBoxes ?? 0).toLocaleString() + ' boxes']
-            ].map(([label, value, tab, Icon, detail]) => (
-              <button type="button" key={label} onClick={() => setActiveTab(tab)} className="overview-card">
-                <span className="overview-card-label">{label}<Icon size={17} aria-hidden="true" /></span>
-                <strong>{value == null ? '—' : 'Rs ' + value.toLocaleString()}</strong>
-                <span>{detail}</span>
-              </button>
-            ))}
-          </div>
-
-          {dailySales && (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-teal-400" /> Recent invoices
-                </h3>
-                <span className="text-xs font-mono text-emerald-400 font-bold">
-                  Total Profit: Rs. {dailySales.summary?.totalProfit?.toLocaleString()} ({dailySales.summary?.profitMargin})
-                </span>
-              </div>
-
-              {dailySales.bills?.length === 0 ? (
-                <div className="text-center py-8 text-slate-500 text-xs">
-                  No sales invoices generated yet. Use Fast Billing to start creating wholesale bills.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left font-mono">
-                    <thead>
-                      <tr className="text-slate-400 border-b border-slate-800">
-                        <th className="py-2.5 px-3">Invoice #</th>
-                        <th className="py-2.5 px-3">Medical Store</th>
-                        <th className="py-2.5 px-3">Date</th>
-                        <th className="py-2.5 px-3 text-right">Gross Total</th>
-                        <th className="py-2.5 px-3 text-right">Discount</th>
-                        <th className="py-2.5 px-3 text-right">Net Bill</th>
-                        <th className="py-2.5 px-3 text-right">Est. Profit</th>
-                        <th className="py-2.5 px-3 text-center">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/60">
-                      {dailySales.bills?.slice(0, 10).map((bill) => (
-                        <tr key={bill._id} className="hover:bg-slate-800/40">
-                          <td className="py-2.5 px-3 text-teal-300 font-bold">#{bill.invoiceNumber}</td>
-                          <td className="py-2.5 px-3 font-sans font-medium text-white">{bill.customer?.storeName}</td>
-                          <td className="py-2.5 px-3 text-slate-400">{new Date(bill.invoiceDate).toLocaleDateString()}</td>
-                          <td className="py-2.5 px-3 text-right text-slate-400">Rs. {bill.grossAmount?.toLocaleString()}</td>
-                          <td className="py-2.5 px-3 text-right text-emerald-400">- Rs. {bill.totalDiscountAmount?.toLocaleString()}</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-white">Rs. {bill.netAmount?.toLocaleString()}</td>
-                          <td className="py-2.5 px-3 text-right font-bold text-emerald-400">Rs. {bill.totalProfit?.toFixed(2)}</td>
-                          <td className="py-2.5 px-3 text-center font-sans">
-                            <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold ${
-                              bill.deliveryStatus === 'delivered' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'
-                            }`}>
-                              {bill.deliveryStatus}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'overview' && <Backups />}
 
       {/* TAB 2: MEDICINES MASTER */}
       {activeTab === 'master_medicine' && (
