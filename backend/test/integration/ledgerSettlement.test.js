@@ -16,6 +16,7 @@ try {
   await connectTestDb('pharma_test_ledger');
   dbReady = true;
 } catch (err) {
+  if (process.env.TEST_MONGO_URI) throw err;
   console.error(`[test] MongoDB not reachable - ledger settlement suite SKIPPED (${err.message})`);
 }
 

@@ -27,6 +27,8 @@ const userSchema = new mongoose.Schema({
     minlength: [6, 'Password must be at least 6 characters'],
     select: false // never returned by queries unless explicitly .select('+password')
   },
+  workspaceRole: { type: String, enum: ['operator', 'salesman'] },
+  sessionVersion: { type: Number, default: 0 },
   phone: {
     type: String,
     default: ''

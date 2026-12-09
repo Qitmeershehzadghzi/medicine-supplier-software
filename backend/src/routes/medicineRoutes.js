@@ -1,3 +1,4 @@
+import { authorize } from '../middleware/workspaceRoles.js';
 import express from 'express';
 import { getMedicines, getMedicineById, getMedicineBatches, createMedicine, updateMedicine } from '../controllers/medicineController.js';
 import { protect } from '../middleware/authMiddleware.js';
@@ -6,10 +7,10 @@ const router = express.Router();
 
 router.use(protect);
 
-router.get('/', getMedicines);
-router.get('/:id', getMedicineById);
-router.get('/:id/batches', getMedicineBatches);
-router.post('/', createMedicine);
-router.put('/:id', updateMedicine);
+router.get('/', authorize('operator'), getMedicines);
+router.get('/:id', authorize('operator'), getMedicineById);
+router.get('/:id/batches', authorize('operator'), getMedicineBatches);
+router.post('/', authorize(), createMedicine);
+router.put('/:id', authorize(), updateMedicine);
 
 export default router;

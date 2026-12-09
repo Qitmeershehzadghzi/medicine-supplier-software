@@ -1,3 +1,4 @@
+import { recordAudit } from '../services/auditService.js';
 import LedgerEntry from '../models/LedgerEntry.js';
 import Customer from '../models/Customer.js';
 import Company from '../models/Company.js';
@@ -142,6 +143,7 @@ export const recordCustomerPayment = async (req, res, next) => {
       // Reduce the outstanding creditAmount on the customer's oldest open bills
       await settleCustomerCreditBills(customerId, Number(amount), session);
 
+      await recordAudit({ actor: req.user._id, action: 'created', entity: 'payment', entityId: entry._id, before: { partyBalance: entry.balanceAfter - entry.debit + entry.credit }, after: entry.toObject() }, session);
       return { entry, customer, receiptNo };
     });
 
@@ -190,6 +192,7 @@ export const recordCompanyPayment = async (req, res, next) => {
         session
       });
 
+      await recordAudit({ actor: req.user._id, action: 'created', entity: 'payment', entityId: entry._id, before: { partyBalance: entry.balanceAfter - entry.credit + entry.debit }, after: entry.toObject() }, session);
       return { entry, company, voucherNo };
     });
 

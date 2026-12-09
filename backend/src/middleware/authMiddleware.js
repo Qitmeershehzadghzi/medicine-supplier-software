@@ -1,3 +1,4 @@
+import { staffRoles } from './workspaceRoles.js';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { getWorkspaceAccount } from '../config/workspaceAccount.js';
@@ -17,9 +18,9 @@ export async function protect(req, res, next) {
     return res.status(401).json({ success: false, message: 'Workspace sign-in required' });
   }
 
-  let id;
+  let id, version;
   try {
-    ({ id } = jwt.verify(token, getJwtSecret()));
+    ({ id, version } = jwt.verify(token, getJwtSecret()));
   } catch {
     return res.status(401).json({ success: false, message: 'Invalid or expired session' });
   }
@@ -28,8 +29,17 @@ export async function protect(req, res, next) {
   }
 
   try {
-    req.user = await User.findOne({ ...account, _id: id, isActive: true })
-      .select('name email username phone isActive');
+    const owner = await User.findOne({ ...account, _id: id, isActive: true })
+      .select('name email username phone isActive workspaceRole sessionVersion');
+    if (owner && !owner.workspaceRole) {
+      const currentVersion = owner.sessionVersion ?? 0;
+      if (version === currentVersion || (version === undefined && currentVersion === 0)) {
+        req.user = { ...(owner.toObject?.() ?? owner), workspaceRole: 'owner' };
+      }
+    } else if (!owner && Number.isSafeInteger(version)) {
+      req.user = await User.findOne({ _id: id, isActive: true, workspaceRole: { $in: staffRoles }, sessionVersion: version })
+        .select('name email username phone isActive workspaceRole');
+    }
     if (!req.user) {
       return res.status(401).json({ success: false, message: 'Workspace sign-in required' });
     }

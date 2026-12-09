@@ -1,3 +1,4 @@
+import { createAudited, updateAudited } from '../services/auditService.js';
 import Medicine from '../models/Medicine.js';
 import BatchStock from '../models/BatchStock.js';
 import { getCache, setCache, deleteCache } from '../services/cacheService.js';
@@ -99,7 +100,7 @@ export const createMedicine = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Packaging must include boxes per carton (whole number >= 1)' });
     }
 
-    const medicine = await Medicine.create({
+    const medicine = await createAudited(Medicine, {
       brandName: brandNameValue,
       genericFormula: genericFormulaValue,
       category: category || 'Tablets',
@@ -116,7 +117,7 @@ export const createMedicine = async (req, res, next) => {
       },
       reorderLevelBoxes: Number(reorderLevelBoxes) || 20,
       storageLocation: storageLocation || 'Rack A-1'
-    });
+    }, req.user._id, 'medicine');
 
     await deleteCache('medicines:*');
     res.status(201).json({ success: true, data: medicine });
@@ -127,7 +128,9 @@ export const createMedicine = async (req, res, next) => {
 
 export const updateMedicine = async (req, res, next) => {
   try {
-    const medicine = await Medicine.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const fields = Object.fromEntries(Object.entries(req.body).filter(([key]) =>
+      !['currentBalance', '_id'].includes(key) && !key.startsWith(String.fromCharCode(36)) && !key.includes('.')));
+    const medicine = await updateAudited(Medicine, req.params.id, fields, req.user._id, 'medicine');
     if (!medicine) return res.status(404).json({ success: false, message: 'Medicine not found' });
 
     await deleteCache('medicines:*');

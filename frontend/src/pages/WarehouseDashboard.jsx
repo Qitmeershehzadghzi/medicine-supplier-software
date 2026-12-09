@@ -377,22 +377,22 @@ export default function WarehouseDashboard() {
     <div className="space-y-6">
       
       {/* Top Banner */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-4 shadow-[var(--shadow-md)]">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
+          <div className="w-10 h-10 rounded-xl bg-[var(--warning-soft)] text-[var(--warning-text)] flex items-center justify-center border border-[var(--warning)]/30">
             <Warehouse className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-lg font-black text-white">Warehouse & Inventory Management</h1>
-            <p className="text-xs text-slate-400">Stock inward, multi-batch expiry radar, FEFO engine & reorder alerts</p>
+            <h1 className="text-lg font-bold text-[var(--text-primary)]">Warehouse & Inventory Management</h1>
+            <p className="text-xs text-[var(--text-secondary)]">Stock inward, multi-batch expiry radar, FEFO engine & reorder alerts</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+        <div className="flex flex-wrap gap-1 bg-[var(--bg-app)] p-1.5 rounded-xl border border-[var(--border)]">
           <button
             onClick={() => setActiveTab('inventory')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'inventory' ? 'bg-amber-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              activeTab === 'inventory' ? 'bg-[var(--btn-warning)] text-white shadow-md' : 'text-[var(--text-secondary)] hover:text-white'
             }`}
           >
             <Boxes className="w-3.5 h-3.5" /> All Batches
@@ -400,7 +400,7 @@ export default function WarehouseDashboard() {
           <button
             onClick={() => setActiveTab('inward')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'inward' ? 'bg-teal-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              activeTab === 'inward' ? 'bg-[var(--btn-primary)] text-white shadow-md' : 'text-[var(--text-secondary)] hover:text-white'
             }`}
           >
             <ArrowDownLeft className="w-3.5 h-3.5" /> Stock Inward
@@ -408,7 +408,7 @@ export default function WarehouseDashboard() {
           <button
             onClick={() => setActiveTab('expiry')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'expiry' ? 'bg-red-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              activeTab === 'expiry' ? 'bg-[var(--btn-danger)] text-white shadow-md' : 'text-[var(--text-secondary)] hover:text-white'
             }`}
           >
             <Clock className="w-3.5 h-3.5" /> Expiry Radar
@@ -416,7 +416,7 @@ export default function WarehouseDashboard() {
           <button
             onClick={() => setActiveTab('reorder')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'reorder' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              activeTab === 'reorder' ? 'bg-[var(--btn-primary)] text-white shadow-md' : 'text-[var(--text-secondary)] hover:text-white'
             }`}
           >
             <AlertCircle className="w-3.5 h-3.5" /> Reorder Level
@@ -424,7 +424,7 @@ export default function WarehouseDashboard() {
           <button
             onClick={() => setActiveTab('gatepass')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'gatepass' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              activeTab === 'gatepass' ? 'bg-[var(--btn-primary)] text-white shadow-md' : 'text-[var(--text-secondary)] hover:text-white'
             }`}
           >
             <Truck className="w-3.5 h-3.5" /> Gate Pass
@@ -432,7 +432,7 @@ export default function WarehouseDashboard() {
           <button
             onClick={() => setActiveTab('claims')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'claims' ? 'bg-rose-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              activeTab === 'claims' ? 'bg-[var(--btn-danger)] text-white shadow-md' : 'text-[var(--text-secondary)] hover:text-white'
             }`}
           >
             <Undo2 className="w-3.5 h-3.5" /> Expiry Claims
@@ -442,7 +442,7 @@ export default function WarehouseDashboard() {
 
       {msg.text && (
         <div className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 border ${
-          msg.type === 'error' ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+          msg.type === 'error' ? 'bg-[var(--danger-soft)] border-[var(--danger)]/30 text-[var(--danger-text)]' : 'bg-[var(--success-soft)] border-[var(--success)]/30 text-[var(--success-text)]'
         }`}>
           {msg.type === 'error' ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
           {msg.text}
@@ -450,19 +450,19 @@ export default function WarehouseDashboard() {
       )}
 
       {activeTab === 'inventory' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-              <Boxes className="w-4 h-4 text-amber-400" /> Active Multi-Batch Stocks ({filteredBatches.length})
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-2">
+              <Boxes className="w-4 h-4 text-[var(--warning-text)]" /> Active Multi-Batch Stocks ({filteredBatches.length})
             </h3>
             <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search by Medicine, Batch..."
-                className="w-full bg-slate-950 border border-slate-700 pl-9 pr-3 py-1.5 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] pl-9 pr-3 py-1.5 rounded-xl text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--ring)]"
               />
             </div>
           </div>
@@ -470,7 +470,7 @@ export default function WarehouseDashboard() {
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead>
-                <tr className="border-b border-slate-800 text-slate-400 font-semibold text-[11px]">
+                <tr className="border-b border-[var(--border)] text-[var(--text-secondary)] font-semibold text-[11px]">
                   <th className="py-2.5 px-3">Medicine Name</th>
                   <th className="py-2.5 px-3">Company</th>
                   <th className="py-2.5 px-3">Batch #</th>
@@ -482,46 +482,46 @@ export default function WarehouseDashboard() {
                   <th className="py-2.5 px-3 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-[var(--border)] font-mono">
                 {filteredBatches.map((b) => {
                   let statusBadge = (
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px]">
+                    <span className="px-2 py-0.5 rounded bg-[var(--success-soft)] text-[var(--success-text)] border border-[var(--success)]/30 text-[10px]">
                       Active ({b.daysToExpiry}d)
                     </span>
                   );
                   if (b.expiryStatus === 'expired') {
                     statusBadge = (
-                      <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/40 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded bg-[var(--danger-soft)] text-[var(--danger-text)] border border-[var(--danger)]/40 text-[10px] font-bold">
                         EXPIRED
                       </span>
                     );
                   } else if (b.expiryStatus === 'near_30_days') {
                     statusBadge = (
-                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded bg-[var(--warning-soft)] text-[var(--warning-text)] border border-[var(--warning)]/40 text-[10px] font-bold">
                         Near Expiry ({b.daysToExpiry}d)
                       </span>
                     );
                   }
 
                   return (
-                    <tr key={b._id} className="hover:bg-slate-800/40 font-sans">
-                      <td className="py-3 px-3 font-semibold text-white">
+                    <tr key={b._id} className="hover:bg-[var(--bg-hover)] font-sans">
+                      <td className="py-3 px-3 font-semibold text-[var(--text-primary)]">
                         {b.medicine?.brandName}
-                        <span className="block text-[10px] text-slate-500 font-normal">{b.medicine?.genericFormula}</span>
+                        <span className="block text-[10px] text-[var(--text-muted)] font-normal">{b.medicine?.genericFormula}</span>
                       </td>
-                      <td className="py-3 px-3 text-slate-400 text-xs">{b.supplierCompany?.name || b.medicine?.company?.name || 'GSK'}</td>
-                      <td className="py-3 px-3 font-mono font-bold text-teal-300">{b.batchNumber}</td>
-                      <td className="py-3 px-3 font-mono text-slate-300">{new Date(b.expiryDate).toLocaleDateString()}</td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-white text-sm">
+                      <td className="py-3 px-3 text-[var(--text-secondary)] text-xs">{b.supplierCompany?.name || b.medicine?.company?.name || 'GSK'}</td>
+                      <td className="py-3 px-3 font-mono font-bold text-[var(--primary)]">{b.batchNumber}</td>
+                      <td className="py-3 px-3 font-mono text-[var(--text-primary)]">{new Date(b.expiryDate).toLocaleDateString()}</td>
+                      <td className="py-3 px-3 text-right font-mono font-bold text-[var(--text-primary)] text-sm">
                         {b.totalBoxesAvailable?.toLocaleString()}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono text-slate-400">Rs. {b.costPriceBox?.toFixed(2)}</td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400">Rs. {b.tpPriceBox?.toFixed(2)}</td>
+                      <td className="py-3 px-3 text-right font-mono text-[var(--text-secondary)]">Rs. {b.costPriceBox?.toFixed(2)}</td>
+                      <td className="py-3 px-3 text-right font-mono font-bold text-[var(--success-text)]">Rs. {b.tpPriceBox?.toFixed(2)}</td>
                       <td className="py-3 px-3 text-center">{statusBadge}</td>
                       <td className="py-3 px-3 text-center">
                         <button
                           onClick={() => setDamageBatch(b)}
-                          className="px-2 py-1 rounded bg-slate-800 hover:bg-red-950/60 text-slate-400 hover:text-red-400 border border-slate-700 hover:border-red-800 text-[10px] transition"
+                          className="px-2 py-1 rounded bg-[var(--bg-subtle)] hover:bg-[var(--danger-soft)] text-[var(--text-secondary)] hover:text-[var(--danger-text)] border border-[var(--border-strong)] hover:border-red-800 text-[10px] transition"
                         >
                           Damage Adj
                         </button>
@@ -538,18 +538,18 @@ export default function WarehouseDashboard() {
       {activeTab === 'inward' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                <ArrowDownLeft className="w-4 h-4 text-teal-400" /> Inward Stock Entry Form
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-2">
+                <ArrowDownLeft className="w-4 h-4 text-[var(--primary)]" /> Inward Stock Entry Form
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Select Pharma Company</label>
+                  <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Select Pharma Company</label>
                   <select
                     value={inwardCompany}
                     onChange={(e) => setInwardCompany(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-xs text-[var(--text-primary)]"
                   >
                     <option value="">-- Choose Manufacturer --</option>
                     {companies.map(c => (
@@ -558,22 +558,22 @@ export default function WarehouseDashboard() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Company Bill / Invoice No</label>
+                  <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Company Bill / Invoice No</label>
                   <input
                     type="text"
                     value={inwardBillNo}
                     onChange={(e) => setInwardBillNo(e.target.value)}
                     placeholder="e.g. GSK-INV-2026-90"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"
+                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-xs text-[var(--text-primary)] font-mono"
                   />
                 </div>
               </div>
 
-              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                <p className="text-xs font-bold text-teal-300">Add Medicine Item & Batch</p>
+              <div className="bg-[var(--bg-app)] p-4 rounded-xl border border-[var(--border)] space-y-3">
+                <p className="text-xs font-bold text-[var(--primary)]">Add Medicine Item & Batch</p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Medicine</label>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--text-secondary)] mb-1">Medicine</label>
                     <select
                       value={inwardMedId}
                       onChange={(e) => {
@@ -585,7 +585,7 @@ export default function WarehouseDashboard() {
                           setInwardMrp(m.pricing?.mrpPerBox || '');
                         }
                       }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                     >
                       <option value="">-- Pick Medicine --</option>
                       {medicines.map(m => (
@@ -594,29 +594,29 @@ export default function WarehouseDashboard() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Batch Number</label>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--text-secondary)] mb-1">Batch Number</label>
                     <input
                       type="text"
                       value={inwardBatchNo}
                       onChange={(e) => setInwardBatchNo(e.target.value)}
                       placeholder="e.g. B-901"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Expiry Date</label>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--text-secondary)] mb-1">Expiry Date</label>
                     <input
                       type="date"
                       value={inwardExp}
                       onChange={(e) => setInwardExp(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] font-mono"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 pt-1">
                   <div>
-                    <label className="block text-[9px] font-bold text-slate-400 uppercase">
+                    <label className="block text-[9px] font-bold text-[var(--text-secondary)] uppercase">
                       Cartons{(() => {
                         const selMed = medicines.find(m => m._id === inwardMedId);
                         return selMed ? ` (1 Ctn = ${selMed.packaging?.boxesPerCarton || 10} Box)` : '';
@@ -629,11 +629,11 @@ export default function WarehouseDashboard() {
                       placeholder="0"
                       value={inwardCartons}
                       onChange={(e) => setInwardCartons(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 text-xs font-mono text-white text-center"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded p-1.5 text-xs font-mono text-[var(--text-primary)] text-center"
                     />
                   </div>
                   <div>
-                    <label className="block text-[9px] font-bold text-slate-400 uppercase">Boxes</label>
+                    <label className="block text-[9px] font-bold text-[var(--text-secondary)] uppercase">Boxes</label>
                     <input
                       type="number"
                       min="0"
@@ -641,11 +641,11 @@ export default function WarehouseDashboard() {
                       placeholder="0"
                       value={inwardBoxes}
                       onChange={(e) => setInwardBoxes(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 text-xs font-mono text-white text-center"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded p-1.5 text-xs font-mono text-[var(--text-primary)] text-center"
                     />
                   </div>
                   <div>
-                    <label className="block text-[9px] font-bold text-emerald-400 uppercase">Scheme Free Boxes</label>
+                    <label className="block text-[9px] font-bold text-[var(--success-text)] uppercase">Scheme Free Boxes</label>
                     <input
                       type="number"
                       min="0"
@@ -653,44 +653,44 @@ export default function WarehouseDashboard() {
                       placeholder="0"
                       value={inwardBonusBoxes}
                       onChange={(e) => setInwardBonusBoxes(e.target.value)}
-                      className="w-full bg-slate-900 border border-emerald-600/40 rounded p-1.5 text-xs font-mono text-emerald-300 text-center"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--success)]/40 rounded p-1.5 text-xs font-mono text-[var(--success-text)] text-center"
                     />
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-500">Whole boxes only — cartons are converted to boxes automatically (strips / loose pieces not traded).</p>
+                <p className="text-[10px] text-[var(--text-muted)]">Whole boxes only — cartons are converted to boxes automatically (strips / loose pieces not traded).</p>
 
                 <div className="grid grid-cols-4 gap-2 pt-1 items-end">
                   <div>
-                    <label className="block text-[9px] font-bold text-slate-400 uppercase">Cost (Rs/box)</label>
+                    <label className="block text-[9px] font-bold text-[var(--text-secondary)] uppercase">Cost (Rs/box)</label>
                     <input
                       type="number"
                       value={inwardCost}
                       onChange={(e) => setInwardCost(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 text-xs font-mono text-white text-right"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded p-1.5 text-xs font-mono text-[var(--text-primary)] text-right"
                     />
                   </div>
                   <div>
-                    <label className="block text-[9px] font-bold text-slate-400 uppercase">TP (Rs/box)</label>
+                    <label className="block text-[9px] font-bold text-[var(--text-secondary)] uppercase">TP (Rs/box)</label>
                     <input
                       type="number"
                       value={inwardTp}
                       onChange={(e) => setInwardTp(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 text-xs font-mono text-white text-right"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded p-1.5 text-xs font-mono text-[var(--text-primary)] text-right"
                     />
                   </div>
                   <div>
-                    <label className="block text-[9px] font-bold text-slate-400 uppercase">Disc %</label>
+                    <label className="block text-[9px] font-bold text-[var(--text-secondary)] uppercase">Disc %</label>
                     <input
                       type="number"
                       value={inwardDisc}
                       onChange={(e) => setInwardDisc(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 text-xs font-mono text-white text-right"
+                      className="w-full bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded p-1.5 text-xs font-mono text-[var(--text-primary)] text-right"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleAddInwardItem}
-                    className="py-1.5 bg-teal-500 hover:bg-teal-600 text-slate-950 font-bold rounded text-xs flex items-center justify-center gap-1"
+                    className="py-1.5 bg-[var(--btn-primary)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-primary)] font-bold rounded text-xs flex items-center justify-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add Inward
                   </button>
@@ -699,17 +699,17 @@ export default function WarehouseDashboard() {
 
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                 Inward Stock Items ({inwardItems.length})
               </h4>
               {inwardItems.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-6">No inward items added yet.</p>
+                <p className="text-xs text-[var(--text-muted)] text-center py-6">No inward items added yet.</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left font-mono">
                     <thead>
-                      <tr className="text-slate-400 border-b border-slate-800">
+                      <tr className="text-[var(--text-secondary)] border-b border-[var(--border)]">
                         <th className="py-2">Medicine</th>
                         <th className="py-2">Batch</th>
                         <th className="py-2">Exp</th>
@@ -719,21 +719,21 @@ export default function WarehouseDashboard() {
                         <th className="py-2 text-center">Del</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800">
+                    <tbody className="divide-y divide-[var(--border)]">
                       {inwardItems.map((item, idx) => (
                         <tr key={idx}>
-                          <td className="py-2 font-sans font-medium text-white">{item.brandName}</td>
-                          <td className="py-2 text-teal-300">{item.batchNumber}</td>
-                          <td className="py-2 text-slate-400">{item.expiryDate}</td>
-                          <td className="py-2 text-right font-bold text-white">
+                          <td className="py-2 font-sans font-medium text-[var(--text-primary)]">{item.brandName}</td>
+                          <td className="py-2 text-[var(--primary)]">{item.batchNumber}</td>
+                          <td className="py-2 text-[var(--text-secondary)]">{item.expiryDate}</td>
+                          <td className="py-2 text-right font-bold text-[var(--text-primary)]">
                             {item.totalBoxes}{item.bonusBoxes > 0 ? ` + ${item.bonusBoxes} free` : ''}
                           </td>
-                          <td className="py-2 text-right text-slate-300">Rs. {item.costPriceBox}</td>
-                          <td className="py-2 text-right text-emerald-400 font-bold">Rs. {item.lineTotal?.toFixed(2)}</td>
+                          <td className="py-2 text-right text-[var(--text-primary)]">Rs. {item.costPriceBox}</td>
+                          <td className="py-2 text-right text-[var(--success-text)] font-bold">Rs. {item.lineTotal?.toFixed(2)}</td>
                           <td className="py-2 text-center">
                             <button
                               onClick={() => setInwardItems(inwardItems.filter((_, i) => i !== idx))}
-                              className="text-red-400 hover:text-red-300"
+                              className="text-[var(--danger-text)] hover:text-[var(--danger-text)]"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -748,31 +748,31 @@ export default function WarehouseDashboard() {
           </div>
 
           <div className="space-y-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                 Purchase Summary
               </h4>
-              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
-                <div className="flex justify-between text-slate-400">
+              <div className="bg-[var(--bg-app)] p-4 rounded-xl border border-[var(--border)] space-y-2 text-xs font-mono">
+                <div className="flex justify-between text-[var(--text-secondary)]">
                   <span>Total Items:</span>
                   <span>{inwardItems.length}</span>
                 </div>
-                <div className="flex justify-between text-base font-bold text-white border-t border-slate-800 pt-2">
+                <div className="flex justify-between text-base font-bold text-[var(--text-primary)] border-t border-[var(--border)] pt-2">
                   <span>Net Payable:</span>
-                  <span className="text-teal-300">
+                  <span className="text-[var(--primary)]">
                     Rs. {inwardItems.reduce((sum, i) => sum + i.lineTotal, 0).toFixed(2)}
                   </span>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Paid to Company Now</label>
+                <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Paid to Company Now</label>
                 <input
                   type="number"
                   value={inwardPaid}
                   onChange={(e) => setInwardPaid(e.target.value)}
                   placeholder="Rs. 0"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white"
+                  className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-xs font-mono text-[var(--text-primary)]"
                 />
               </div>
 
@@ -780,7 +780,7 @@ export default function WarehouseDashboard() {
                 type="button"
                 disabled={inwardItems.length === 0}
                 onClick={handleSavePurchaseBill}
-                className="w-full py-3 bg-teal-500 hover:bg-teal-600 text-slate-950 font-black rounded-xl text-xs transition shadow-lg shadow-teal-500/20 disabled:opacity-50"
+                className="w-full py-3 bg-[var(--btn-primary)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-primary)] font-bold rounded-xl text-xs transition shadow-lg shadow-[var(--shadow-md)] disabled:opacity-50"
               >
                 Save Purchase & Inward Stock
               </button>
@@ -792,14 +792,14 @@ export default function WarehouseDashboard() {
       {activeTab === 'expiry' && <ExpiryAlerts />}
 
       {activeTab === 'reorder' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-indigo-400" /> Low Stock & Reorder Alerts ({reorderData.length})
+        <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-[var(--primary)]" /> Low Stock & Reorder Alerts ({reorderData.length})
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead>
-                <tr className="text-slate-400 border-b border-slate-800">
+                <tr className="text-[var(--text-secondary)] border-b border-[var(--border)]">
                   <th className="py-2.5 px-3">Medicine</th>
                   <th className="py-2.5 px-3">Company</th>
                   <th className="py-2.5 px-3 text-right">Current Stock</th>
@@ -808,17 +808,17 @@ export default function WarehouseDashboard() {
                   <th className="py-2.5 px-3 text-center">Alert Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 font-mono">
+              <tbody className="divide-y divide-[var(--border)] font-mono">
                 {reorderData.map((item, idx) => (
-                  <tr key={idx} className="hover:bg-slate-800/40 font-sans">
-                    <td className="py-3 px-3 font-semibold text-white">{item.medicine?.brandName}</td>
-                    <td className="py-3 px-3 text-slate-400">{item.medicine?.company?.name}</td>
-                    <td className="py-3 px-3 text-right font-mono font-bold text-amber-300">{item.currentStockBoxes} boxes</td>
-                    <td className="py-3 px-3 text-right font-mono text-slate-400">{item.reorderLevelBoxes} boxes</td>
-                    <td className="py-3 px-3 text-right font-mono font-bold text-red-400">+{item.deficitBoxes} boxes</td>
+                  <tr key={idx} className="hover:bg-[var(--bg-hover)] font-sans">
+                    <td className="py-3 px-3 font-semibold text-[var(--text-primary)]">{item.medicine?.brandName}</td>
+                    <td className="py-3 px-3 text-[var(--text-secondary)]">{item.medicine?.company?.name}</td>
+                    <td className="py-3 px-3 text-right font-mono font-bold text-[var(--warning-text)]">{item.currentStockBoxes} boxes</td>
+                    <td className="py-3 px-3 text-right font-mono text-[var(--text-secondary)]">{item.reorderLevelBoxes} boxes</td>
+                    <td className="py-3 px-3 text-right font-mono font-bold text-[var(--danger-text)]">+{item.deficitBoxes} boxes</td>
                     <td className="py-3 px-3 text-center">
                       <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold ${
-                        item.status === 'OUT_OF_STOCK' ? 'bg-red-600 text-white' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        item.status === 'OUT_OF_STOCK' ? 'bg-[var(--btn-danger)] text-white' : 'bg-[var(--warning-soft)] text-[var(--warning-text)] border border-[var(--warning)]/40'
                       }`}>
                         {item.status}
                       </span>
@@ -844,18 +844,18 @@ export default function WarehouseDashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
               {/* Claim Builder */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                  <Undo2 className="w-4 h-4 text-rose-400" /> Purchase Return / Expiry Claim (to Pharma Company)
+              <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-2">
+                  <Undo2 className="w-4 h-4 text-[var(--danger-text)]" /> Purchase Return / Expiry Claim (to Pharma Company)
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Select Pharma Company</label>
+                    <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Select Pharma Company</label>
                     <select
                       value={returnCompanyId}
                       onChange={(e) => handleClaimCompanyChange(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                      className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-xs text-[var(--text-primary)]"
                     >
                       <option value="">-- Choose Manufacturer --</option>
                       {companies.map(c => (
@@ -864,12 +864,12 @@ export default function WarehouseDashboard() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Claimable Batch (Expired / Expiring ≤ 30 days)</label>
+                    <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Claimable Batch (Expired / Expiring ≤ 30 days)</label>
                     <select
                       value={selectedClaimBatchId}
                       onChange={(e) => handleSelectClaimBatch(e.target.value)}
                       disabled={!returnCompanyId || claimableBatches.length === 0}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white disabled:opacity-50"
+                      className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-xs text-[var(--text-primary)] disabled:opacity-50"
                     >
                       <option value="">-- Pick Batch --</option>
                       {claimableBatches.map(b => (
@@ -879,26 +879,26 @@ export default function WarehouseDashboard() {
                       ))}
                     </select>
                     {returnCompanyId && claimableBatches.length === 0 && (
-                      <p className="text-[10px] text-slate-500 mt-1">No expired/near-expiry batches from this company.</p>
+                      <p className="text-[10px] text-[var(--text-muted)] mt-1">No expired/near-expiry batches from this company.</p>
                     )}
                   </div>
                 </div>
 
                 {selectedClaimBatch && (
-                  <div className="bg-slate-950 p-3 rounded-xl border border-rose-500/30 text-xs space-y-1">
-                    <p className="font-bold text-rose-300">
+                  <div className="bg-[var(--bg-app)] p-3 rounded-xl border border-[var(--danger)]/30 text-xs space-y-1">
+                    <p className="font-bold text-[var(--danger-text)]">
                       {selectedClaimBatch.medicine?.brandName}
-                      <span className="ml-2 font-mono text-teal-300">{selectedClaimBatch.batchNumber}</span>
+                      <span className="ml-2 font-mono text-[var(--primary)]">{selectedClaimBatch.batchNumber}</span>
                     </p>
-                    <p className="text-slate-400">
-                      Expiry: {new Date(selectedClaimBatch.expiryDate).toLocaleDateString()} | Available: <strong className="text-amber-300">{selectedClaimBatch.totalBoxesAvailable} boxes</strong> | Cost rate: Rs. {selectedClaimBatch.costPriceBox?.toFixed(2)}/box
+                    <p className="text-[var(--text-secondary)]">
+                      Expiry: {new Date(selectedClaimBatch.expiryDate).toLocaleDateString()} | Available: <strong className="text-[var(--warning-text)]">{selectedClaimBatch.totalBoxesAvailable} boxes</strong> | Cost rate: Rs. {selectedClaimBatch.costPriceBox?.toFixed(2)}/box
                     </p>
                   </div>
                 )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Claim Qty (Boxes)</label>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--text-secondary)] mb-1">Claim Qty (Boxes)</label>
                     <input
                       type="number"
                       min="1"
@@ -906,25 +906,25 @@ export default function WarehouseDashboard() {
                       value={claimQty}
                       onChange={(e) => setClaimQty(e.target.value)}
                       placeholder="0"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white text-right"
+                      className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[var(--text-primary)] text-right"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Rate Rs/box</label>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--text-secondary)] mb-1">Rate Rs/box</label>
                     <input
                       type="number"
                       min="0"
                       value={claimRate}
                       onChange={(e) => setClaimRate(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white text-right"
+                      className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[var(--text-primary)] text-right"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Reason</label>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--text-secondary)] mb-1">Reason</label>
                     <select
                       value={claimReason}
                       onChange={(e) => setClaimReason(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                      className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                     >
                       <option value="expired">Expired Stock</option>
                       <option value="near_expiry">Near Expiry Return</option>
@@ -935,7 +935,7 @@ export default function WarehouseDashboard() {
                     type="button"
                     onClick={handleAddClaimLine}
                     disabled={!selectedClaimBatch}
-                    className="py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1 transition"
+                    className="py-1.5 bg-[var(--btn-danger)] hover:bg-[var(--btn-danger-hover)] disabled:opacity-40 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1 transition"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add to Claim
                   </button>
@@ -943,17 +943,17 @@ export default function WarehouseDashboard() {
               </div>
 
               {/* Claim Cart */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   Claim Lines ({returnCart.length})
                 </h4>
                 {returnCart.length === 0 ? (
-                  <p className="text-xs text-slate-500 text-center py-6">No claim lines added yet. Pick an expired/near-expiry batch above.</p>
+                  <p className="text-xs text-[var(--text-muted)] text-center py-6">No claim lines added yet. Pick an expired/near-expiry batch above.</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left font-mono">
                       <thead>
-                        <tr className="text-slate-400 border-b border-slate-800">
+                        <tr className="text-[var(--text-secondary)] border-b border-[var(--border)]">
                           <th className="py-2">Medicine</th>
                           <th className="py-2">Batch</th>
                           <th className="py-2">Reason</th>
@@ -963,20 +963,20 @@ export default function WarehouseDashboard() {
                           <th className="py-2 text-center">Del</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800">
+                      <tbody className="divide-y divide-[var(--border)]">
                         {returnCart.map((item, idx) => (
                           <tr key={idx}>
-                            <td className="py-2 font-sans font-medium text-white">{item.brandName}</td>
-                            <td className="py-2 text-teal-300">{item.batchNumber}</td>
-                            <td className="py-2 text-rose-300 capitalize">{item.reason.replace('_', ' ')}</td>
-                            <td className="py-2 text-right font-bold text-white">{item.quantityBoxes}</td>
-                            <td className="py-2 text-right text-slate-300">Rs. {Number(item.ratePerBox).toFixed(2)}</td>
-                            <td className="py-2 text-right text-emerald-400 font-bold">Rs. {item.lineTotal.toFixed(2)}</td>
+                            <td className="py-2 font-sans font-medium text-[var(--text-primary)]">{item.brandName}</td>
+                            <td className="py-2 text-[var(--primary)]">{item.batchNumber}</td>
+                            <td className="py-2 text-[var(--danger-text)] capitalize">{item.reason.replace('_', ' ')}</td>
+                            <td className="py-2 text-right font-bold text-[var(--text-primary)]">{item.quantityBoxes}</td>
+                            <td className="py-2 text-right text-[var(--text-primary)]">Rs. {Number(item.ratePerBox).toFixed(2)}</td>
+                            <td className="py-2 text-right text-[var(--success-text)] font-bold">Rs. {item.lineTotal.toFixed(2)}</td>
                             <td className="py-2 text-center">
                               <button
                                 type="button"
                                 onClick={() => handleRemoveClaimLine(idx)}
-                                className="text-red-400 hover:text-red-300"
+                                className="text-[var(--danger-text)] hover:text-[var(--danger-text)]"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -990,17 +990,17 @@ export default function WarehouseDashboard() {
               </div>
 
               {/* Claim History */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   Purchase Return / Claim History ({returnClaims.length})
                 </h4>
                 {returnClaims.length === 0 ? (
-                  <p className="text-xs text-slate-500 text-center py-6">No expiry claims recorded yet.</p>
+                  <p className="text-xs text-[var(--text-muted)] text-center py-6">No expiry claims recorded yet.</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left">
                       <thead>
-                        <tr className="text-slate-400 border-b border-slate-800">
+                        <tr className="text-[var(--text-secondary)] border-b border-[var(--border)]">
                           <th className="py-2 px-2">Claim #</th>
                           <th className="py-2 px-2">Date</th>
                           <th className="py-2 px-2">Company</th>
@@ -1009,17 +1009,17 @@ export default function WarehouseDashboard() {
                           <th className="py-2 px-2 text-center">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800 font-mono">
+                      <tbody className="divide-y divide-[var(--border)] font-mono">
                         {returnClaims.map((claim) => (
-                          <tr key={claim._id} className="hover:bg-slate-800/40 font-sans">
-                            <td className="py-2.5 px-2 font-mono font-bold text-rose-300">#{claim.claimNumber}</td>
-                            <td className="py-2.5 px-2 text-slate-400">{new Date(claim.claimDate).toLocaleDateString()}</td>
-                            <td className="py-2.5 px-2 text-slate-300">{claim.company?.name || '-'}</td>
-                            <td className="py-2.5 px-2 text-right text-white">{claim.items?.length || 0}</td>
-                            <td className="py-2.5 px-2 text-right font-bold text-emerald-400">Rs. {Number(claim.totalAmount || 0).toLocaleString()}</td>
+                          <tr key={claim._id} className="hover:bg-[var(--bg-hover)] font-sans">
+                            <td className="py-2.5 px-2 font-mono font-bold text-[var(--danger-text)]">#{claim.claimNumber}</td>
+                            <td className="py-2.5 px-2 text-[var(--text-secondary)]">{new Date(claim.claimDate).toLocaleDateString()}</td>
+                            <td className="py-2.5 px-2 text-[var(--text-primary)]">{claim.company?.name || '-'}</td>
+                            <td className="py-2.5 px-2 text-right text-[var(--text-primary)]">{claim.items?.length || 0}</td>
+                            <td className="py-2.5 px-2 text-right font-bold text-[var(--success-text)]">Rs. {Number(claim.totalAmount || 0).toLocaleString()}</td>
                             <td className="py-2.5 px-2 text-center">
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                claim.status === 'settled' ? 'bg-emerald-500/20 text-emerald-400' : claim.status === 'rejected' ? 'bg-red-500/20 text-red-400' : 'bg-amber-500/20 text-amber-300'
+                                claim.status === 'settled' ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : claim.status === 'rejected' ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]' : 'bg-[var(--warning-soft)] text-[var(--warning-text)]'
                               }`}>
                                 {claim.status}
                               </span>
@@ -1035,31 +1035,31 @@ export default function WarehouseDashboard() {
 
             {/* Summary */}
             <div className="space-y-6">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Claim Summary</h4>
-                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
-                  <div className="flex justify-between text-slate-400">
+              <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Claim Summary</h4>
+                <div className="bg-[var(--bg-app)] p-4 rounded-xl border border-[var(--border)] space-y-2 text-xs font-mono">
+                  <div className="flex justify-between text-[var(--text-secondary)]">
                     <span>Company:</span>
-                    <span className="font-bold text-rose-300">{companies.find(c => c._id === returnCompanyId)?.name || '-'}</span>
+                    <span className="font-bold text-[var(--danger-text)]">{companies.find(c => c._id === returnCompanyId)?.name || '-'}</span>
                   </div>
-                  <div className="flex justify-between text-slate-400">
+                  <div className="flex justify-between text-[var(--text-secondary)]">
                     <span>Items:</span>
-                    <span className="font-bold text-white">{returnCart.length}</span>
+                    <span className="font-bold text-[var(--text-primary)]">{returnCart.length}</span>
                   </div>
-                  <div className="flex justify-between text-base font-bold text-white border-t border-slate-800 pt-2">
+                  <div className="flex justify-between text-base font-bold text-[var(--text-primary)] border-t border-[var(--border)] pt-2">
                     <span>Total Debit Note:</span>
-                    <span className="text-emerald-400">Rs. {claimGross.toFixed(2)}</span>
+                    <span className="text-[var(--success-text)]">Rs. {claimGross.toFixed(2)}</span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Remarks / Claim Notes</label>
+                  <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Remarks / Claim Notes</label>
                   <textarea
                     rows="2"
                     value={claimNotes}
                     onChange={(e) => setClaimNotes(e.target.value)}
                     placeholder="e.g. Batch returned with expiry claim form..."
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-200"
+                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl p-2.5 text-xs text-[var(--text-primary)]"
                   />
                 </div>
 
@@ -1067,7 +1067,7 @@ export default function WarehouseDashboard() {
                   type="button"
                   disabled={returnCart.length === 0}
                   onClick={handleSubmitPurchaseReturn}
-                  className="w-full py-3 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-black rounded-xl text-xs transition shadow-lg shadow-rose-600/20 flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-[var(--btn-danger)] hover:bg-[var(--btn-danger-hover)] disabled:opacity-50 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-[var(--shadow-md)] flex items-center justify-center gap-2"
                 >
                   <Undo2 className="w-4 h-4" /> Submit Expiry Claim & Debit Company
                 </button>
@@ -1089,21 +1089,21 @@ export default function WarehouseDashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
               {/* Invoice Picker */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+              <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center justify-between">
                   <span className="flex items-center gap-2">
-                    <ClipboardList className="w-4 h-4 text-blue-400" /> Create Route Gate Pass (Dispatch Sheet)
+                    <ClipboardList className="w-4 h-4 text-[var(--primary)]" /> Create Route Gate Pass (Dispatch Sheet)
                   </span>
-                  <span className="font-mono text-slate-500">Open Invoices: {visibleInvoices.length}</span>
+                  <span className="font-mono text-[var(--text-muted)]">Open Invoices: {visibleInvoices.length}</span>
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Route Area</label>
+                    <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Route Area</label>
                     <select
                       value={gpRoute}
                       onChange={(e) => { setGpRoute(e.target.value); setSelectedInvoiceIds([]); }}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                      className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-xs text-[var(--text-primary)]"
                     >
                       <option value="">-- Choose Route --</option>
                       {uniqueRoutes.map(r => (
@@ -1114,14 +1114,14 @@ export default function WarehouseDashboard() {
                 </div>
 
                 {visibleInvoices.length === 0 ? (
-                  <p className="text-xs text-slate-500 text-center py-8">
+                  <p className="text-xs text-[var(--text-muted)] text-center py-8">
                     No pending/dispatched invoices{gpRoute ? ` for ${gpRoute}` : ''} right now. Create a sales invoice first in Sales & Invoices.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left">
                       <thead>
-                        <tr className="border-b border-slate-800 text-slate-400 font-semibold text-[11px]">
+                        <tr className="border-b border-[var(--border)] text-[var(--text-secondary)] font-semibold text-[11px]">
                           <th className="py-2.5 px-2">Include</th>
                           <th className="py-2.5 px-2">Invoice #</th>
                           <th className="py-2.5 px-2">Medical Store</th>
@@ -1131,11 +1131,11 @@ export default function WarehouseDashboard() {
                           <th className="py-2.5 px-2 text-center">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/60 font-mono">
+                      <tbody className="divide-y divide-[var(--border)] font-mono">
                         {visibleInvoices.map((b) => (
                           <tr
                             key={b._id}
-                            className={`hover:bg-slate-800/40 cursor-pointer ${selectedInvoiceIds.includes(b._id) ? 'bg-blue-950/40' : ''}`}
+                            className={`hover:bg-[var(--bg-hover)] cursor-pointer ${selectedInvoiceIds.includes(b._id) ? 'bg-[var(--primary-soft)]' : ''}`}
                             onClick={() => handleToggleInvoice(b._id)}
                           >
                             <td className="py-2.5 px-2 text-center">
@@ -1147,20 +1147,20 @@ export default function WarehouseDashboard() {
                                 className="w-3.5 h-3.5 accent-blue-500"
                               />
                             </td>
-                            <td className="py-2.5 px-2 text-teal-300 font-bold">#{b.invoiceNumber}</td>
+                            <td className="py-2.5 px-2 text-[var(--primary)] font-bold">#{b.invoiceNumber}</td>
                             <td className="py-2.5 px-2 font-sans">
-                              <span className="font-semibold text-white">{b.customer?.storeName || 'Store'}</span>
-                              <span className="block text-[10px] text-slate-500">{b.customer?.routeArea} • {b.customer?.phone || ''}</span>
+                              <span className="font-semibold text-[var(--text-primary)]">{b.customer?.storeName || 'Store'}</span>
+                              <span className="block text-[10px] text-[var(--text-muted)]">{b.customer?.routeArea} • {b.customer?.phone || ''}</span>
                             </td>
                             <td className="py-2.5 px-2 text-center">
-                              <span className={`px-1.5 py-0.5 rounded text-[10px] uppercase font-bold ${b.paymentMode === 'cash' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-purple-500/20 text-purple-300'}`}>
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] uppercase font-bold ${b.paymentMode === 'cash' ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : 'bg-[var(--primary-soft)] text-[var(--primary)]'}`}>
                                 {b.paymentMode}
                               </span>
                             </td>
-                            <td className="py-2.5 px-2 text-right font-bold text-white">Rs. {Number(b.netAmount || 0).toLocaleString()}</td>
-                            <td className="py-2.5 px-2 text-right text-amber-300 font-bold">Rs. {collectible(b).toLocaleString()}</td>
+                            <td className="py-2.5 px-2 text-right font-bold text-[var(--text-primary)]">Rs. {Number(b.netAmount || 0).toLocaleString()}</td>
+                            <td className="py-2.5 px-2 text-right text-[var(--warning-text)] font-bold">Rs. {collectible(b).toLocaleString()}</td>
                             <td className="py-2.5 px-2 text-center">
-                              <span className="text-[10px] font-bold uppercase text-slate-400">{b.deliveryStatus}</span>
+                              <span className="text-[10px] font-bold uppercase text-[var(--text-secondary)]">{b.deliveryStatus}</span>
                             </td>
                           </tr>
                         ))}
@@ -1171,17 +1171,17 @@ export default function WarehouseDashboard() {
               </div>
 
               {/* Existing Sheets */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-blue-400" /> Existing Gate Pass Sheets ({deliverySheets.length})
+              <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-[var(--primary)]" /> Existing Gate Pass Sheets ({deliverySheets.length})
                 </h4>
                 {deliverySheets.length === 0 ? (
-                  <p className="text-xs text-slate-500 text-center py-6">No delivery sheets created yet.</p>
+                  <p className="text-xs text-[var(--text-muted)] text-center py-6">No delivery sheets created yet.</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left">
                       <thead>
-                        <tr className="text-slate-400 border-b border-slate-800">
+                        <tr className="text-[var(--text-secondary)] border-b border-[var(--border)]">
                           <th className="py-2 px-2">Gate Pass #</th>
                           <th className="py-2 px-2">Date</th>
                           <th className="py-2 px-2">Rider</th>
@@ -1192,19 +1192,19 @@ export default function WarehouseDashboard() {
                           <th className="py-2 px-2 text-center">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800 font-mono">
+                      <tbody className="divide-y divide-[var(--border)] font-mono">
                         {deliverySheets.map((s) => (
-                          <tr key={s._id} className="hover:bg-slate-800/40 font-sans">
-                            <td className="py-2.5 px-2 font-mono font-bold text-blue-300">#{s.sheetNumber}</td>
-                            <td className="py-2.5 px-2 text-slate-400">{new Date(s.date).toLocaleDateString()}</td>
-                            <td className="py-2.5 px-2 text-slate-300">{s.deliveryBoy?.name || '-'}</td>
-                            <td className="py-2.5 px-2 text-slate-400">{s.routeArea}</td>
-                            <td className="py-2.5 px-2 text-right font-bold text-white">{s.totalInvoicesCount}</td>
-                            <td className="py-2.5 px-2 text-right text-amber-300">Rs. {Number(s.totalAmountToCollect || 0).toLocaleString()}</td>
-                            <td className="py-2.5 px-2 text-right text-emerald-400">Rs. {Number(s.totalAmountCollected || 0).toLocaleString()}</td>
+                          <tr key={s._id} className="hover:bg-[var(--bg-hover)] font-sans">
+                            <td className="py-2.5 px-2 font-mono font-bold text-[var(--primary)]">#{s.sheetNumber}</td>
+                            <td className="py-2.5 px-2 text-[var(--text-secondary)]">{new Date(s.date).toLocaleDateString()}</td>
+                            <td className="py-2.5 px-2 text-[var(--text-primary)]">{s.deliveryBoy?.name || '-'}</td>
+                            <td className="py-2.5 px-2 text-[var(--text-secondary)]">{s.routeArea}</td>
+                            <td className="py-2.5 px-2 text-right font-bold text-[var(--text-primary)]">{s.totalInvoicesCount}</td>
+                            <td className="py-2.5 px-2 text-right text-[var(--warning-text)]">Rs. {Number(s.totalAmountToCollect || 0).toLocaleString()}</td>
+                            <td className="py-2.5 px-2 text-right text-[var(--success-text)]">Rs. {Number(s.totalAmountCollected || 0).toLocaleString()}</td>
                             <td className="py-2.5 px-2 text-center">
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                s.status === 'completed' ? 'bg-emerald-500/20 text-emerald-400' : s.status === 'partial' ? 'bg-amber-500/20 text-amber-300' : 'bg-blue-500/20 text-blue-300'
+                                s.status === 'completed' ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : s.status === 'partial' ? 'bg-[var(--warning-soft)] text-[var(--warning-text)]' : 'bg-[var(--primary-soft)] text-[var(--primary)]'
                               }`}>
                                 {s.status}
                               </span>
@@ -1220,24 +1220,24 @@ export default function WarehouseDashboard() {
 
             {/* Summary */}
             <div className="space-y-6">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Gate Pass Summary</h4>
-                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
-                  <div className="flex justify-between text-slate-400">
+              <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Gate Pass Summary</h4>
+                <div className="bg-[var(--bg-app)] p-4 rounded-xl border border-[var(--border)] space-y-2 text-xs font-mono">
+                  <div className="flex justify-between text-[var(--text-secondary)]">
                     <span>Selected Invoices:</span>
-                    <span className="font-bold text-white">{selectedList.length}</span>
+                    <span className="font-bold text-[var(--text-primary)]">{selectedList.length}</span>
                   </div>
-                  <div className="flex justify-between text-slate-400">
+                  <div className="flex justify-between text-[var(--text-secondary)]">
                     <span>Route:</span>
-                    <span className="font-bold text-blue-300">{gpRoute || '-'}</span>
+                    <span className="font-bold text-[var(--primary)]">{gpRoute || '-'}</span>
                   </div>
-                  <div className="flex justify-between text-slate-400">
+                  <div className="flex justify-between text-[var(--text-secondary)]">
                     <span>Total Bill Value:</span>
-                    <span className="font-bold text-white">Rs. {totalBillAmount.toLocaleString()}</span>
+                    <span className="font-bold text-[var(--text-primary)]">Rs. {totalBillAmount.toLocaleString()}</span>
                   </div>
-                  <div className="flex justify-between text-base font-bold text-white border-t border-slate-800 pt-2">
+                  <div className="flex justify-between text-base font-bold text-[var(--text-primary)] border-t border-[var(--border)] pt-2">
                     <span>Cash to Collect:</span>
-                    <span className="text-amber-300">Rs. {totalToCollect.toLocaleString()}</span>
+                    <span className="text-[var(--warning-text)]">Rs. {totalToCollect.toLocaleString()}</span>
                   </div>
                 </div>
 
@@ -1245,7 +1245,7 @@ export default function WarehouseDashboard() {
                   type="button"
                   disabled={selectedInvoiceIds.length === 0}
                   onClick={handleCreateGatePass}
-                  className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-black rounded-xl text-xs transition shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-[var(--btn-primary)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-50 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-[var(--shadow-md)] flex items-center justify-center gap-2"
                 >
                   <Truck className="w-4 h-4" /> Create Gate Pass & Mark Dispatched
                 </button>
@@ -1256,18 +1256,18 @@ export default function WarehouseDashboard() {
       })()}
 
       {damageBatch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-400" /> Record Damaged / Leaked Stock
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl w-full max-w-md p-6 space-y-4 shadow-[var(--shadow-lg)]">
+            <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-[var(--danger-text)]" /> Record Damaged / Leaked Stock
             </h3>
-            <div className="text-xs text-slate-300 bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
-              <p>Medicine: <strong className="text-teal-300">{damageBatch.medicine?.brandName}</strong></p>
-              <p>Batch: <span className="font-mono text-white">{damageBatch.batchNumber}</span> | Available: <span className="font-mono text-amber-300">{damageBatch.totalBoxesAvailable} boxes</span></p>
+            <div className="text-xs text-[var(--text-primary)] bg-[var(--bg-app)] p-3 rounded-xl border border-[var(--border)] space-y-1">
+              <p>Medicine: <strong className="text-[var(--primary)]">{damageBatch.medicine?.brandName}</strong></p>
+              <p>Batch: <span className="font-mono text-[var(--text-primary)]">{damageBatch.batchNumber}</span> | Available: <span className="font-mono text-[var(--warning-text)]">{damageBatch.totalBoxesAvailable} boxes</span></p>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Damaged Boxes</label>
+              <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Damaged Boxes</label>
               <input
                 type="number"
                 min="1"
@@ -1276,16 +1276,16 @@ export default function WarehouseDashboard() {
                 value={damageBoxes}
                 onChange={(e) => setDamageBoxes(e.target.value)}
                 placeholder="Whole boxes damaged / leaked"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white"
+                className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-xs font-mono text-[var(--text-primary)]"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Reason / Notes</label>
+              <label className="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1">Reason / Notes</label>
               <select
                 value={damageReason}
                 onChange={(e) => setDamageReason(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-xs text-[var(--text-primary)]"
               >
                 <option value="Leakage / Breakage">Leakage / Breakage in Transit</option>
                 <option value="Packaging Torn">Carton / Strip Packaging Torn</option>
@@ -1298,14 +1298,14 @@ export default function WarehouseDashboard() {
               <button
                 type="button"
                 onClick={() => setDamageBatch(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs"
+                className="px-4 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] rounded-xl text-xs"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleRecordDamage}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs shadow-lg shadow-red-600/30"
+                className="px-4 py-2 bg-[var(--btn-danger)] hover:bg-[var(--btn-danger-hover)] text-white font-bold rounded-xl text-xs shadow-lg shadow-[var(--shadow-md)]"
               >
                 Deduct Damaged Stock
               </button>

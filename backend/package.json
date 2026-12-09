@@ -5,6 +5,9 @@
   "main": "src/server.js",
   "type": "module",
   "scripts": {
+    "reset-owner": "node src/utils/resetOwner.js",
+    "backup:test-restore": "node src/utils/testRestore.js",
+    "backup": "node src/utils/runBackup.js",
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "dev:nodemon": "nodemon",

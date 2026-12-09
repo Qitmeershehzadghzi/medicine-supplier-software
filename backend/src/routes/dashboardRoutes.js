@@ -1,3 +1,4 @@
+import { authorize } from '../middleware/workspaceRoles.js';
 import express from 'express';
 import SalesBill from '../models/SalesBill.js';
 import PurchaseBill from '../models/PurchaseBill.js';
@@ -9,7 +10,7 @@ import { protect } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-router.use(protect);
+router.use(protect, authorize());
 
 // GET /api/dashboard - KPI summary (financial data -> not for delivery role)
 router.get('/', async (req, res, next) => {
@@ -20,12 +21,12 @@ router.get('/', async (req, res, next) => {
 
     // Sales KPIs
     const monthlySales = await SalesBill.aggregate([
-      { $match: { invoiceDate: { $gte: startOfMonth } } },
+      { $match: { cancelledAt: null, invoiceDate: { $gte: startOfMonth } } },
       { $group: { _id: null, totalSales: { $sum: '$netAmount' }, totalProfit: { $sum: '$totalProfit' }, count: { $sum: 1 } } }
     ]);
 
     const todaySales = await SalesBill.aggregate([
-      { $match: { invoiceDate: { $gte: startOfToday } } },
+      { $match: { cancelledAt: null, invoiceDate: { $gte: startOfToday } } },
       { $group: { _id: null, totalSales: { $sum: '$netAmount' }, count: { $sum: 1 } } }
     ]);
 
@@ -54,7 +55,7 @@ router.get('/', async (req, res, next) => {
     ]);
 
     // Recent invoices
-    const recentInvoices = await SalesBill.find({})
+    const recentInvoices = await SalesBill.find({ cancelledAt: null })
       .populate('customer', 'storeName phone routeArea')
       .sort({ invoiceDate: -1 })
       .limit(10);
@@ -62,7 +63,7 @@ router.get('/', async (req, res, next) => {
     // Daily sales trend (last 7 days)
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const dailyTrend = await SalesBill.aggregate([
-      { $match: { invoiceDate: { $gte: sevenDaysAgo } } },
+      { $match: { cancelledAt: null, invoiceDate: { $gte: sevenDaysAgo } } },
       {
         $group: {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$invoiceDate' } },
@@ -76,7 +77,7 @@ router.get('/', async (req, res, next) => {
 
     // Top selling medicines
     const topMedicines = await SalesBill.aggregate([
-      { $match: { invoiceDate: { $gte: startOfMonth } } },
+      { $match: { cancelledAt: null, invoiceDate: { $gte: startOfMonth } } },
       { $unwind: '$items' },
       {
         $group: {

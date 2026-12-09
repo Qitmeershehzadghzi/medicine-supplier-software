@@ -25,7 +25,7 @@ export const getDashboardSummary = async (req, res, next) => {
     today.setHours(0, 0, 0, 0);
 
     // 1. Today's sales
-    const todayBills = await SalesBill.find({ invoiceDate: { $gte: today } });
+    const todayBills = await SalesBill.find({ cancelledAt: null, invoiceDate: { $gte: today } });
     const todaySales = todayBills.reduce((sum, b) => sum + b.netAmount, 0);
     const todayProfit = todayBills.reduce((sum, b) => sum + (b.totalProfit || 0), 0);
     const todayInvoicesCount = todayBills.length;
@@ -88,7 +88,7 @@ export const getDailySalesReport = async (req, res, next) => {
     const dateFilter = startDate || endDate ? toDateFilter(startDate, endDate) : null;
     if (dateFilter && Object.values(dateFilter).some(d => !Number.isFinite(d.getTime()))) return res.status(400).json({ success: false, message: 'Invalid report dates' });
 
-    const query = {};
+    const query = { cancelledAt: null };
     if (startDate || endDate) query.invoiceDate = toDateFilter(startDate, endDate);
 
     const sales = await SalesBill.find(query)
@@ -131,7 +131,7 @@ export const getDailySalesReport = async (req, res, next) => {
 export const getFastSlowMovingReport = async (req, res, next) => {
   try {
     const { startDate, endDate } = req.query;
-    const matchStage = {};
+    const matchStage = { cancelledAt: null };
     if (startDate || endDate) matchStage.invoiceDate = toDateFilter(startDate, endDate);
 
     // Aggregate sales item quantities per medicine

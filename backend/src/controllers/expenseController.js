@@ -1,3 +1,5 @@
+import { createAudited, recordAudit } from '../services/auditService.js';
+import { withTransaction } from '../utils/withTransaction.js';
 import Expense from '../models/Expense.js';
 
 export const getExpenses = async (req, res, next) => {
@@ -37,7 +39,7 @@ export const createExpense = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Please provide expense title and amount' });
     }
 
-    const expense = await Expense.create({
+    const expense = await createAudited(Expense, {
       title: title.trim(),
       category: category || 'tea_refreshment',
       amount: Number(amount),
@@ -46,7 +48,7 @@ export const createExpense = async (req, res, next) => {
       date: date ? new Date(date) : new Date(),
       notes: notes?.trim() || '',
       recordedBy: req.user?._id
-    });
+    }, req.user._id, 'expense');
 
     res.status(201).json({ success: true, message: 'Expense recorded successfully', data: expense });
   } catch (error) {
@@ -56,7 +58,14 @@ export const createExpense = async (req, res, next) => {
 
 export const deleteExpense = async (req, res, next) => {
   try {
-    const expense = await Expense.findByIdAndDelete(req.params.id);
+    const expense = await withTransaction(async session => {
+      const record = await Expense.findByIdAndDelete(req.params.id, { session });
+      if (record) {
+        await recordAudit({ actor: req.user._id, action: 'deleted', entity: 'expense',
+          entityId: record._id, before: record.toObject() }, session);
+      }
+      return record;
+    });
     if (!expense) return res.status(404).json({ success: false, message: 'Expense not found' });
     res.json({ success: true, message: 'Expense deleted successfully' });
   } catch (error) {

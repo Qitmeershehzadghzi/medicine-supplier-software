@@ -51,7 +51,9 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.error || err.response?.data?.message || err.message || 'Server connection error'
+        message: !err.response || ([502, 504].includes(err.response.status) || (err.response.status >= 500 && !err.response.data?.message))
+          ? 'Cannot reach the PharmaDistro server. Check that the backend is running and try again.'
+          : err.response.data?.message || err.response.data?.error || 'Sign-in failed. Check the API URL and try again.'
       };
     }
   };

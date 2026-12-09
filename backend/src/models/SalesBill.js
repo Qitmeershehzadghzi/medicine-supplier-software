@@ -111,6 +111,9 @@ const salesBillSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  cancelledAt: Date,
+  cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  cancellationReason: String,
   notes: {
     type: String,
     trim: true

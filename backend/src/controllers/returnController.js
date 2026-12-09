@@ -1,3 +1,4 @@
+import { recordAudit } from '../services/auditService.js';
 import PurchaseBill from '../models/PurchaseBill.js';
 import SalesBill from '../models/SalesBill.js';
 import Customer from '../models/Customer.js';
@@ -85,7 +86,7 @@ export const createSalesReturn = async (req, res, next) => {
         running.boxes += Number(item.quantityBoxes);
         running.value += Number(item.quantityBoxes) * Number(item.ratePerBox);
         requested.set(key, running);
-        const sales = await withSession(SalesBill.find({ customer: customerId, 'items.medicine': item.medicineId }), session);
+        const sales = await withSession(SalesBill.find({ cancelledAt: null, customer: customerId, 'items.medicine': item.medicineId }), session);
         const prior = await withSession(ReturnClaim.find({ customer: customerId, returnType: RETURN_TYPES.SALES_RETURN, status: { $ne: 'rejected' }, 'items.medicine': item.medicineId }), session);
         const matching = entry => String(entry.medicine) === String(item.medicineId) && entry.batchNumber === item.batchNumber.trim().toUpperCase();
         const sold = sales.flatMap(b => b.items).filter(matching);
@@ -182,6 +183,7 @@ export const createSalesReturn = async (req, res, next) => {
       });
       await settleCustomerCreditBills(customerId, calculatedTotal, session);
 
+      await recordAudit({ actor: req.user._id, action: 'created', entity: 'return', entityId: returnClaim._id, after: returnClaim.toObject() }, session);
       return { returnClaim };
     });
 
@@ -310,6 +312,7 @@ export const createPurchaseReturn = async (req, res, next) => {
         session
       });
 
+      await recordAudit({ actor: req.user._id, action: 'created', entity: 'return', entityId: returnClaim._id, after: returnClaim.toObject() }, session);
       return { returnClaim };
     });
 

@@ -1,3 +1,5 @@
+import { recordAudit } from '../services/auditService.js';
+import { authorize } from '../middleware/workspaceRoles.js';
 import express from 'express';
 import DeliverySheet from '../models/DeliverySheet.js';
 import SalesBill from '../models/SalesBill.js';
@@ -9,7 +11,7 @@ import { DELIVERY_STATUSES, TRANSACTION_TYPES } from '../config/constants.js';
 
 const router = express.Router();
 
-router.use(protect);
+router.use(protect, authorize());
 
 // GET delivery sheets
 router.get('/sheets', async (req, res, next) => {
@@ -68,7 +70,7 @@ router.post('/sheets', async (req, res, next) => {
     const sheet = await withTransaction(async (session) => {
       const existing = await withSession(DeliverySheet.findOne({ 'invoices.salesBill': { $in: invoiceIds } }), session);
       if (existing) throw Object.assign(new Error('An invoice is already assigned to a delivery sheet'), { statusCode: 400 });
-      const bills = await withSession(SalesBill.find({ _id: { $in: invoiceIds } }).populate('customer', 'storeName address phone'), session);
+      const bills = await withSession(SalesBill.find({ _id: { $in: invoiceIds }, cancelledAt: null }).populate('customer', 'storeName address phone'), session);
 
       if (bills.length !== invoiceIds.length) {
         throw Object.assign(new Error('One or more selected invoices do not exist or are duplicated'), { statusCode: 400 });
@@ -115,6 +117,7 @@ router.post('/sheets', async (req, res, next) => {
         { session }
       );
 
+      await recordAudit({ actor: req.user._id, action: 'created', entity: 'dispatch', entityId: sheet._id, after: sheet.toObject() }, session);
       return sheet;
     });
 
@@ -128,36 +131,37 @@ router.post('/sheets', async (req, res, next) => {
 router.put('/sheets/:sheetId/items/:itemId', async (req, res, next) => {
   try {
     const { status, cashCollected, remarks } = req.body;
-    const sheet = await DeliverySheet.findById(req.params.sheetId);
-    if (!sheet) return res.status(404).json({ success: false, message: 'Delivery sheet not found' });
+    const result = await withTransaction(async session => {
+      const sheet = await withSession(DeliverySheet.findById(req.params.sheetId), session);
+      if (!sheet) throw Object.assign(new Error('Delivery sheet not found'), { statusCode: 404 });
 
-    const item = sheet.invoices.id(req.params.itemId);
-    if (!item) return res.status(404).json({ success: false, message: 'Invoice item not found' });
+      const item = sheet.invoices.id(req.params.itemId);
+      if (!item) throw Object.assign(new Error('Invoice item not found'), { statusCode: 404 });
 
-    const nextStatus = status || item.status;
-    const nextCollected = cashCollected == null ? Number(item.cashCollected || 0) : Number(cashCollected);
-    if (!['pending', 'dispatched', 'delivered', 'partial', 'cancelled'].includes(nextStatus)) return res.status(400).json({ success: false, message: 'Invalid delivery status' });
-    if (!Number.isFinite(nextCollected) || nextCollected < Number(item.cashCollected || 0) || nextCollected > item.cashToCollect) return res.status(400).json({ success: false, message: 'Collection cannot decrease or exceed the assigned outstanding amount' });
-    if (nextCollected > 0 && !['delivered', 'partial'].includes(nextStatus)) return res.status(400).json({ success: false, message: 'Cash collection requires delivered or partial status' });
-    // Protect against double-posting: only the INCREASE in collected cash is new money
-    const previouslyCollected = Number(item.cashCollected) || 0;
-    const newlyCollected = Math.max(0, nextCollected - previouslyCollected);
+      const nextStatus = status || item.status;
+      const nextCollected = cashCollected == null ? Number(item.cashCollected || 0) : Number(cashCollected);
+      if (!['pending', 'dispatched', 'delivered', 'partial', 'cancelled'].includes(nextStatus)) throw Object.assign(new Error('Invalid delivery status'), { statusCode: 400 });
+      if (!Number.isFinite(nextCollected) || nextCollected < Number(item.cashCollected || 0) || nextCollected > item.cashToCollect) throw Object.assign(new Error('Collection cannot decrease or exceed the assigned outstanding amount'), { statusCode: 400 });
+      if (nextCollected > 0 && !['delivered', 'partial'].includes(nextStatus)) throw Object.assign(new Error('Cash collection requires delivered or partial status'), { statusCode: 400 });
+      // Protect against double-posting: only the INCREASE in collected cash is new money
+      const previouslyCollected = Number(item.cashCollected) || 0;
+      const newlyCollected = Math.max(0, nextCollected - previouslyCollected);
 
-    item.status = status || item.status;
-    item.cashCollected = nextCollected;
-    item.deliveryTime = new Date();
-    item.remarks = remarks || item.remarks;
+      const original = sheet.toObject();
+      item.status = status || item.status;
+      item.cashCollected = nextCollected;
+      item.deliveryTime = new Date();
+      item.remarks = remarks || item.remarks;
 
-    // Recalculate sheet totals
-    sheet.totalAmountCollected = sheet.invoices.reduce((sum, inv) => sum + (inv.cashCollected || 0), 0);
+      // Recalculate sheet totals
+      sheet.totalAmountCollected = sheet.invoices.reduce((sum, inv) => sum + (inv.cashCollected || 0), 0);
 
-    const allFinished = sheet.invoices.every(
-      inv => inv.status === DELIVERY_STATUSES.DELIVERED || inv.status === DELIVERY_STATUSES.CANCELLED
-    );
-    if (allFinished) sheet.status = 'completed';
-    else if (sheet.invoices.some(inv => inv.status === DELIVERY_STATUSES.DELIVERED)) sheet.status = 'partial';
+      const allFinished = sheet.invoices.every(
+        inv => inv.status === DELIVERY_STATUSES.DELIVERED || inv.status === DELIVERY_STATUSES.CANCELLED
+      );
+      if (allFinished) sheet.status = 'completed';
+      else if (sheet.invoices.some(inv => inv.status === DELIVERY_STATUSES.DELIVERED)) sheet.status = 'partial';
 
-    const result = await withTransaction(async (session) => {
       await sheet.save(session ? { session } : {});
 
       // Update the SalesBill delivery status
@@ -171,7 +175,7 @@ router.put('/sheets/:sheetId/items/:itemId', async (req, res, next) => {
       // settle against the customer's oldest open credit bills
       const collectsMoney = [DELIVERY_STATUSES.DELIVERED, DELIVERY_STATUSES.PARTIAL].includes(item.status);
       if (collectsMoney && newlyCollected > 0) {
-        await postCustomerTransaction({
+        const { entry } = await postCustomerTransaction({
           customerId: item.customer,
           transactionType: TRANSACTION_TYPES.PAYMENT_IN,
           referenceNo: `COL-${sheet.sheetNumber}-${item.invoiceNumber}`,
@@ -183,8 +187,12 @@ router.put('/sheets/:sheetId/items/:itemId', async (req, res, next) => {
           session
         });
         await settleCustomerCreditBills(item.customer, newlyCollected, session);
+        await recordAudit({ actor: req.user._id, action: 'created', entity: 'payment', entityId: entry._id,
+          before: { partyBalance: entry.balanceAfter + entry.credit }, after: entry.toObject() }, session);
       }
 
+      await recordAudit({ actor: req.user._id, action: 'edited', entity: 'dispatch', entityId: sheet._id,
+        before: original, after: sheet.toObject() }, session);
       return sheet;
     });
 

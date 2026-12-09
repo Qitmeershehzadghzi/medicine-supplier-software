@@ -1,3 +1,4 @@
+import { recordAudit } from '../services/auditService.js';
 import { nonNegative, wholeQuantity, percentage, validatePayment, validateItems, purchaseLineAmounts } from '../utils/billingValidation.js';
 import PurchaseBill from '../models/PurchaseBill.js';
 import Medicine from '../models/Medicine.js';
@@ -204,6 +205,7 @@ export const createPurchaseBill = async (req, res, next) => {
         });
       }
 
+      await recordAudit({ actor: req.user._id, action: 'created', entity: 'purchase', entityId: purchaseBill._id, after: purchaseBill.toObject() }, session);
       return { purchaseBill };
     });
 
