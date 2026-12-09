@@ -21,26 +21,26 @@ export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelIn
   const rows = invoice.items || [];
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="print-preview-title" className="invoice-overlay fixed inset-0 z-50 overflow-auto bg-black/80 p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="print-preview-title" className="invoice-overlay fixed inset-0 z-50 overflow-auto bg-black/50 p-4">
       {thermal && <style media="print">{'@page { size: auto; margin: 3mm; }'}</style>}
       <div className="mx-auto max-w-4xl space-y-4">
-        <div className="no-print flex flex-wrap items-center gap-3 rounded-xl bg-slate-900 p-4">
+        <div className="no-print flex flex-wrap items-center gap-3 rounded-xl bg-[var(--bg-surface)] p-4">
           <h2 id="print-preview-title" className="mr-auto font-semibold">Invoice print preview</h2>
           <label className="flex items-center gap-2">Paper
-            <select value={format} onChange={event => setFormat(event.target.value)} className="rounded-lg bg-slate-950 p-2">
+            <select value={format} onChange={event => setFormat(event.target.value)} className="rounded-lg bg-[var(--bg-app)] p-2">
               <option value="a4">A4</option>
               <option value="thermal">80 mm thermal</option>
             </select>
           </label>
           <button type="button" onClick={() => window.print()} disabled={!profile}
-            className="flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-white disabled:opacity-50">
+            className="flex items-center gap-2 rounded-lg bg-[var(--btn-primary)] px-4 py-2 text-white disabled:opacity-50">
             <Printer className="h-4 w-4" /> Print / save PDF
           </button>
           <button type="button" onClick={onClose} aria-label="Close print preview" className="rounded-lg p-2">
             <X className="h-5 w-5" />
           </button>
           {onCancelInvoice && !invoice.cancelledAt && (
-            <button type="button" onClick={() => setShowCancellation(!showCancellation)} className="rounded-lg border border-red-600 px-3 py-2 text-red-300">
+            <button type="button" onClick={() => setShowCancellation(!showCancellation)} className="rounded-lg border border-[var(--danger)]/40 px-3 py-2 text-[var(--danger-text)]">
               Cancel invoice
             </button>
           )}
@@ -55,14 +55,14 @@ export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelIn
             } finally { setCancelling(false); }
           }}>
             <label className="grid gap-1">Reason for cancelling
-              <textarea required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} className="rounded-lg bg-slate-950 p-2" />
+              <textarea required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} className="rounded-lg bg-[var(--bg-app)] p-2" />
             </label>
-            <p className="text-sm text-slate-300">This reverses stock and ledger entries. Any money already received must be refunded separately.</p>
-            <button disabled={cancelling || !reason.trim()} className="rounded bg-red-700 px-3 py-2 disabled:opacity-50">Confirm cancellation</button>
-            {error && <div role="alert" className="rounded-lg border border-red-700 bg-red-950/50 p-3 text-red-200"><p className="font-semibold">{error.message}</p><p className="mt-1">{error.nextStep}</p></div>}
+            <p className="text-sm text-[var(--text-primary)]">This reverses stock and ledger entries. Any money already received must be refunded separately.</p>
+            <button disabled={cancelling || !reason.trim()} className="rounded bg-[var(--btn-danger)] px-3 py-2 disabled:opacity-50">Confirm cancellation</button>
+            {error && <div role="alert" className="rounded-lg border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-3 text-[var(--danger-text)]"><p className="font-semibold">{error.message}</p><p className="mt-1">{error.nextStep}</p></div>}
           </form>}
           {!profile && (
-            <p role="status" className="basis-full text-amber-300">
+            <p role="status" className="basis-full text-[var(--warning-text)]">
               {status === 'loading' ? 'Loading business details...' : status === 'error' ?
                 'Could not load business details. Reopen the workspace and retry.' :
                 'Save your business name, address, phone and license in Business Settings before printing.'}
@@ -71,7 +71,7 @@ export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelIn
         </div>
         {profile && (
           <article id="printable-invoice" data-format={format}
-            className={thermal ? 'mx-auto w-full max-w-[80mm] bg-white p-3 text-xs text-slate-950' : 'bg-white p-8 text-sm text-slate-950'}>
+            className={thermal ? 'mx-auto w-full max-w-[80mm] bg-white p-3 text-xs text-[var(--text-primary)]' : 'bg-white p-8 text-sm text-[var(--text-primary)]'}>
             <header className={thermal ? 'space-y-1 text-center' : 'flex gap-4'}>
               <img src={profile.logo || defaultLogo} alt="" className={thermal ? 'mx-auto h-9 w-9 object-contain' : 'h-14 w-14 object-contain'} />
               <div>
@@ -81,7 +81,7 @@ export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelIn
                 <p>Drug license {profile.license}</p>
               </div>
             </header>
-            <div className="my-3 grid gap-1 border-y border-slate-300 py-2">
+            <div className="my-3 grid gap-1 border-y border-[var(--border-strong)] py-2">
               <h2 className="font-semibold">Invoice {invoice.invoiceNumber}{invoice.cancelledAt ? ' — CANCELLED' : ''}</h2>
               <p>{date(invoice.invoiceDate)} · {invoice.paymentMode}</p>
               <p className="font-semibold">{customer.storeName}</p>
@@ -91,7 +91,7 @@ export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelIn
 
             <table className="mb-3 w-full table-auto text-left tabular-nums">
               <thead>
-                <tr className="border-b border-slate-400">
+                <tr className="border-b border-[var(--border-strong)]">
                   <th scope="col" className="py-1">Medicine</th>
                   {!thermal && <th scope="col">Batch / expiry</th>}
                   <th scope="col" className="text-right">Boxes</th>
@@ -101,7 +101,7 @@ export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelIn
                 </tr>
               </thead>
               <tbody>{rows.map((item, index) => (
-                <tr key={item._id || index} className="break-inside-avoid border-b border-slate-200 align-top">
+                <tr key={item._id || index} className="break-inside-avoid border-b border-[var(--border)] align-top">
                   <td className="py-1 pr-1">
                     {item.medicine?.brandName || item.brandName || 'Medicine'}
                     {thermal && <span className="block">{item.batchNumber} · {date(item.expiryDate)}</span>}

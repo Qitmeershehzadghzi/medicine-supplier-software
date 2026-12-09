@@ -38,9 +38,9 @@ function ProfileForm({ profile, save }) {
   }
 
   return (
-    <form onSubmit={submit} className="max-w-2xl space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+    <form onSubmit={submit} className="max-w-2xl space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5">
       <h2 className="text-xl font-bold">Business settings</h2>
-      <p className="text-slate-300">These details appear on invoice printouts.</p>
+      <p className="text-[var(--text-primary)]">These details appear on invoice printouts.</p>
       <div className="flex flex-wrap items-center gap-4">
         <img src={values.logo || defaultLogo} alt="Business logo preview" className="h-16 w-16 rounded-lg object-contain" />
         <label className="grid gap-1">Business logo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={upload} disabled={busy} /></label>
@@ -49,12 +49,12 @@ function ProfileForm({ profile, save }) {
       {Object.entries({ name: 'Business name', address: 'Address', phone: 'Phone', license: 'Drug license number' }).map(([field, label]) => (
         <label key={field} className="grid gap-2">{label}
           <input required value={values[field]} onChange={event => setValues({ ...values, [field]: event.target.value })}
-            disabled={busy} className="rounded-lg border border-slate-700 bg-slate-950 p-2" />
+            disabled={busy} className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] p-2" />
         </label>
       ))}
-      {error && <p role="alert" className="text-red-300">{error}</p>}
-      {saved && <p role="status" className="text-emerald-300">Business details saved.</p>}
-      <button disabled={busy} className="rounded-lg bg-teal-600 px-4 py-2 font-medium text-white disabled:opacity-50">Save business details</button>
+      {error && <p role="alert" className="text-[var(--danger-text)]">{error}</p>}
+      {saved && <p role="status" className="text-[var(--success-text)]">Business details saved.</p>}
+      <button disabled={busy} className="rounded-lg bg-[var(--btn-primary)] px-4 py-2 font-medium text-white disabled:opacity-50">Save business details</button>
     </form>
   );
 }

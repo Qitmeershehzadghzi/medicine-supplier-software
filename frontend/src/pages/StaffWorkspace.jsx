@@ -14,10 +14,10 @@ function Collections() {
   }, []);
   if (error) return <p role="alert">{error}</p>;
   if (!records) return <p role="status">Loading collections...</p>;
-  return <section className="space-y-3 rounded-xl bg-slate-900 p-5">
+  return <section className="space-y-3 rounded-xl bg-[var(--bg-surface)] p-5">
     <h2 className="font-bold">My collections</h2>
     {!records.length && <p>No collections recorded by this account.</p>}
-    <ul className="divide-y divide-slate-700">{records.map(record => (
+    <ul className="divide-y divide-[var(--border)]">{records.map(record => (
       <li key={record._id} className="flex flex-wrap justify-between gap-3 py-3">
         <span>{record.customer?.storeName} · {record.referenceNo}</span>
         <span className="tabular-nums">Rs {record.credit.toLocaleString('en-PK')}</span>
@@ -34,7 +34,7 @@ function Payments({ customers, companies, onSaved }) {
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const parties = type === 'customer' ? customers : companies;
-  const field = 'rounded-lg border border-slate-700 bg-slate-950 p-2';
+  const field = 'rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] p-2';
 
   async function submit(event) {
     event.preventDefault();
@@ -51,7 +51,7 @@ function Payments({ customers, companies, onSaved }) {
     } finally { setBusy(false); }
   }
 
-  return <form onSubmit={submit} className="grid gap-4 rounded-xl bg-slate-900 p-5 sm:grid-cols-2">
+  return <form onSubmit={submit} className="grid gap-4 rounded-xl bg-[var(--bg-surface)] p-5 sm:grid-cols-2">
     <label className="grid">Payment type<select value={type} className={field} onChange={event => { setType(event.target.value); setParty(''); }}>
       <option value="customer">Receive from medical store</option><option value="company">Pay a company</option>
     </select></label>
@@ -62,7 +62,7 @@ function Payments({ customers, companies, onSaved }) {
     <label className="grid">Method<select value={method} className={field} onChange={event => setMethod(event.target.value)}>
       <option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option>
     </select></label>
-    <button disabled={busy} className="rounded-lg bg-teal-600 p-2">Record payment</button>
+    <button disabled={busy} className="rounded-lg bg-[var(--btn-primary)] p-2">Record payment</button>
     {feedback && <p role="status">{feedback}</p>}
   </form>;
 }

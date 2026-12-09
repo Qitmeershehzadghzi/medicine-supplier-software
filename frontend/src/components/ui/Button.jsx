@@ -8,9 +8,9 @@ const VARIANTS = {
   ghost:
     'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] border border-transparent',
   danger:
-    'bg-[var(--danger)] text-white hover:opacity-90 border border-transparent shadow-sm',
+    'bg-[var(--btn-danger)] text-white hover:bg-[var(--btn-danger-hover)] border border-transparent shadow-sm',
   success:
-    'bg-[var(--success)] text-white hover:opacity-90 border border-transparent shadow-sm',
+    'bg-[var(--btn-success)] text-white hover:bg-[var(--btn-success-hover)] border border-transparent shadow-sm',
 };
 
 const SIZES = {

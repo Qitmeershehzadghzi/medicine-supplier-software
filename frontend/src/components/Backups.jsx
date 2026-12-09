@@ -38,20 +38,20 @@ export default function Backups() {
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+    <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="flex items-center gap-2 font-semibold"><DatabaseBackup className="h-5 w-5" /> Database backup</h2>
-          <p className="mt-1 text-sm text-slate-300">
+          <p className="mt-1 text-sm text-[var(--text-primary)]">
             {status?.configured === false ? 'Backups are awaiting host setup.' :
               status?.latest ? 'Last backup ' + date(status.latest.createdAt) + ' (' + size(status.latest.sizeBytes) + ')' :
               status ? 'No backup recorded.' : 'Checking backup status...'}
           </p>
-          {status?.busy && <p role="status" className="text-sm text-teal-300">Backup in progress...</p>}
-          {(error || status?.error) && <p role="alert" className="text-sm text-red-300">{error || status.error}</p>}
+          {status?.busy && <p role="status" className="text-sm text-[var(--primary)]">Backup in progress...</p>}
+          {(error || status?.error) && <p role="alert" className="text-sm text-[var(--danger-text)]">{error || status.error}</p>}
         </div>
         <button type="button" onClick={start} disabled={!status?.configured || status.busy || starting}
-          className="rounded-lg bg-teal-600 px-4 py-2 font-medium text-white disabled:opacity-50">Backup now</button>
+          className="rounded-lg bg-[var(--btn-primary)] px-4 py-2 font-medium text-white disabled:opacity-50">Backup now</button>
       </div>
       {status?.history?.length > 0 && (
         <details>
@@ -60,7 +60,7 @@ export default function Backups() {
             <table className="mt-2 w-full text-left text-sm">
               <thead><tr>{['Finished', 'Status', 'Archive', 'Size', 'Offsite'].map(label => <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
               <tbody>{status.history.map((job, i) => (
-                <tr key={job.startedAt + i} className="border-t border-slate-800">
+                <tr key={job.startedAt + i} className="border-t border-[var(--border)]">
                   <td className="whitespace-nowrap p-2">{date(job.finishedAt)}</td>
                   <td className="p-2"><span className="capitalize">{job.state}</span>{job.error && <p>{job.error}</p>}</td>
                   <td className="p-2">{job.name || '-'}</td>

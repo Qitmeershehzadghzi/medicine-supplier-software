@@ -19,9 +19,9 @@ export default function Toast({ toast, onClose }) {
   if (!toast) return null;
 
   const styles = {
-    success: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300',
-    error: 'bg-red-500/10 border-red-500/40 text-red-300',
-    info: 'bg-blue-500/10 border-blue-500/40 text-blue-300'
+    success: 'bg-[var(--success-soft)] border-[var(--success)]/40 text-[var(--success-text)]',
+    error: 'bg-[var(--danger-soft)] border-[var(--danger)]/40 text-[var(--danger-text)]',
+    info: 'bg-[var(--primary-soft)] border-[var(--primary)]/40 text-[var(--primary)]'
   };
 
   const icons = {
@@ -32,7 +32,7 @@ export default function Toast({ toast, onClose }) {
 
   return (
     <div className="fixed top-5 right-5 z-[100] max-w-sm animate-[fadeIn_0.2s_ease-out]">
-      <div className={`flex items-start gap-2.5 p-4 rounded-xl border backdrop-blur-md shadow-2xl text-xs font-semibold ${styles[toast.type] || styles.info}`}>
+      <div className={`flex items-start gap-2.5 p-4 rounded-xl border backdrop-blur-md shadow-[var(--shadow-lg)] text-xs font-semibold ${styles[toast.type] || styles.info}`}>
         {icons[toast.type] || icons.info}
         <span className="flex-1 leading-relaxed">{toast.message}</span>
         <button onClick={onClose} className="opacity-60 hover:opacity-100 transition" aria-label="Close">

@@ -10,6 +10,11 @@ const STEPS = [
   },
   {
     icon: LayoutGrid,
+    title: 'One Menu, Five Sections',
+    body: 'The left menu groups every screen into Counter, Stock & Dispatch, Parties & Masters, Accounts & Reports and System. Type in “Find a screen” to jump anywhere instantly.',
+  },
+  {
+    icon: LayoutGrid,
     title: 'Click Any Summary Card',
     body: 'The 5 cards on Home show today’s sales, today’s collection, total receivable, medicines expiring in 30 days, and low stock. Click any card to open its list.',
   },

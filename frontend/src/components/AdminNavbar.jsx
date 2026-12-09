@@ -1,57 +1,50 @@
-import React from 'react';
-import { HelpCircle, LogOut, Moon, Sun } from 'lucide-react';
-import { defaultLogo, useBusinessProfile } from '../context/BusinessProfile';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, HelpCircle, LogOut, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { Avatar } from './ui';
+import Brand from './Brand';
 
 export default function AdminNavbar({ onShowShortcuts }) {
   const { user, logout } = useAuth();
-  const { profile } = useBusinessProfile();
   const { theme, toggleTheme } = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
 
-  const businessLogo = profile?.logo;
-  const businessName = profile?.name || 'PharmaDistro';
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const displayName = user?.name || user?.username || 'User';
+  const roleLabel = user?.workspaceRole === 'owner' ? 'Owner' : user?.workspaceRole || 'Staff';
 
   return (
-    <header className="sticky top-0 z-40 h-16 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 sm:px-6 flex items-center justify-between gap-4 shadow-[var(--shadow-sm)]">
-      <div className="flex min-w-0 items-center gap-3">
-        <img
-          src="/pharmadistro.svg"
-          alt="PharmaDistro"
-          className="h-9 w-9 shrink-0 rounded-lg object-contain"
-        />
-        {businessLogo && businessLogo !== defaultLogo && (
-          <img
-            src={businessLogo}
-            alt={businessName}
-            className="h-9 w-9 shrink-0 rounded-lg object-contain border border-[var(--border)] bg-white p-0.5"
-          />
-        )}
-        <div className="min-w-0">
-          <strong className="block truncate text-base font-bold text-[var(--text-primary)] leading-tight">
-            {businessName}
-          </strong>
-          <span className="hidden sm:block text-xs text-[var(--text-muted)]">
-            Wholesale Medicine Billing
-          </span>
-        </div>
-      </div>
+    <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 shadow-[var(--shadow-sm)] sm:px-6">
+      <Brand />
 
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         {onShowShortcuts && (
           <button
             type="button"
             onClick={onShowShortcuts}
             title="Keyboard shortcuts (?)"
             aria-label="Keyboard shortcuts"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] px-3 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-sm font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <HelpCircle size={17} aria-hidden="true" />
             <span className="hidden md:inline">Shortcuts</span>
-            <kbd className="hidden md:inline rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-xs font-bold border border-[var(--border)]">
-              ?
-            </kbd>
           </button>
         )}
 
@@ -60,29 +53,64 @@ export default function AdminNavbar({ onShowShortcuts }) {
           onClick={toggleTheme}
           title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
           aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-          className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-transparent px-2.5 text-[var(--text-secondary)] transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
         >
           {theme === 'light' ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
         </button>
 
-        <div className="hidden sm:flex items-center gap-2.5 pl-1">
-          <Avatar name={user?.name || user?.username || 'User'} size="sm" />
-          <div className="min-w-0 text-left">
-            <p className="truncate text-sm font-semibold text-[var(--text-primary)] leading-tight">
-              {user?.name || user?.username}
-            </p>
-            <p className="text-xs capitalize text-[var(--text-muted)]">{user?.workspaceRole}</p>
-          </div>
-        </div>
+        <div className="mx-1 hidden h-6 w-px bg-[var(--border)] sm:block" aria-hidden="true" />
 
-        <button
-          type="button"
-          onClick={logout}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger-text)] hover:border-[var(--danger)]/30 transition-colors cursor-pointer"
-        >
-          <LogOut size={16} aria-hidden="true" />
-          <span className="hidden sm:inline">Sign out</span>
-        </button>
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            className="flex min-h-[40px] items-center gap-2 rounded-lg border border-transparent py-1 pl-1 pr-2 transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+          >
+            <Avatar name={displayName} size="sm" />
+            <span className="hidden min-w-0 text-left sm:block">
+              <span className="block max-w-[10rem] truncate text-sm font-semibold leading-tight text-[var(--text-primary)]">
+                {displayName}
+              </span>
+              <span className="block text-[11px] font-medium capitalize text-[var(--text-muted)]">
+                {roleLabel}
+              </span>
+            </span>
+            <ChevronDown
+              size={15}
+              aria-hidden="true"
+              className={`hidden shrink-0 text-[var(--text-muted)] transition-transform sm:block ${menuOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 top-[calc(100%+0.5rem)] w-60 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-lg)]"
+            >
+              <div className="px-3 py-2">
+                <p className="truncate text-sm font-semibold text-[var(--text-primary)]">{displayName}</p>
+                <p className="truncate text-xs text-[var(--text-muted)]">
+                  {user?.email || user?.username || roleLabel}
+                </p>
+              </div>
+              <div className="my-1 h-px bg-[var(--border)]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  logout();
+                }}
+                className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--danger-text)] transition-colors hover:bg-[var(--danger-soft)] cursor-pointer"
+              >
+                <LogOut size={16} aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

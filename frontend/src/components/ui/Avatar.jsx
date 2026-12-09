@@ -1,13 +1,13 @@
 import React from 'react';
 
 const PALETTE = [
-  'bg-teal-600 text-white',
-  'bg-emerald-600 text-white',
-  'bg-sky-600 text-white',
-  'bg-amber-600 text-white',
-  'bg-indigo-600 text-white',
-  'bg-rose-600 text-white',
-  'bg-cyan-700 text-white',
+  'bg-[#0f766e] text-white',
+  'bg-[#15803d] text-white',
+  'bg-[#1d4ed8] text-white',
+  'bg-[#b45309] text-white',
+  'bg-[#4338ca] text-white',
+  'bg-[#be123c] text-white',
+  'bg-[#0e7490] text-white',
 ];
 
 function getInitials(name = '') {

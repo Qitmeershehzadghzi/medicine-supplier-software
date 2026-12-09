@@ -687,7 +687,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
               <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
                 <table className="w-full border-collapse text-sm">
                   <thead>
-                    <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)]/70 text-xs font-bold uppercase text-[var(--text-secondary)]">
+                    <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs font-bold uppercase text-[var(--text-secondary)]">
                       <th className="px-3 py-2.5 text-left">#</th>
                       <th className="px-3 py-2.5 text-left">Medicine</th>
                       <th className="px-3 py-2.5 text-right">Boxes</th>
@@ -699,7 +699,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
                     {cartItems.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-[var(--bg-subtle)]/50">
+                      <tr key={idx} className="hover:bg-[var(--bg-subtle)]">
                         <td className="px-3 py-2.5 text-[var(--text-muted)] tabular-nums">
                           {idx + 1}
                         </td>

@@ -58,7 +58,7 @@ export function Modal({ isOpen, onClose, title, subtitle, size = 'md', children,
         <div className="overflow-y-auto px-5 py-4">{children}</div>
 
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] px-5 py-3 bg-[var(--bg-subtle)]/50 rounded-b-2xl">
+          <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] px-5 py-3 bg-[var(--bg-subtle)] rounded-b-2xl">
             {footer}
           </div>
         )}

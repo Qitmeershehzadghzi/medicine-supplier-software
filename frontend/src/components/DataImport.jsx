@@ -71,25 +71,25 @@ export default function DataImport({ onSaved }) {
   }
 
   return (
-    <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+    <section className="space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5">
       <h2 className="text-xl font-bold">Import data</h2>
-      <p className="text-sm text-slate-300">Use the CSV template or upload an XLSX workbook with the same headers on its first worksheet. Each file can contain up to 300 data rows and be up to 1 MB. Import companies before medicines, and medicines before opening stock.</p>
+      <p className="text-sm text-[var(--text-primary)]">Use the CSV template or upload an XLSX workbook with the same headers on its first worksheet. Each file can contain up to 300 data rows and be up to 1 MB. Import companies before medicines, and medicines before opening stock.</p>
       <form onSubmit={previewFile} className="flex flex-wrap items-end gap-4">
         <label className="grid gap-2">Import type
           <select value={kind} disabled={busy} onChange={event => { setKind(event.target.value); setPreview(null); setNotice(''); }}
-            className="rounded-lg border border-slate-700 bg-slate-950 p-2">
+            className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] p-2">
             {Object.entries(importTypes).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
           </select>
         </label>
-        <button type="button" onClick={downloadTemplate} className="rounded-lg border border-slate-700 px-4 py-2">Download template</button>
+        <button type="button" onClick={downloadTemplate} className="rounded-lg border border-[var(--border-strong)] px-4 py-2">Download template</button>
         <label className="grid gap-2">CSV or XLSX file
           <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required disabled={busy} onChange={event => { setFile(event.target.files[0]); setPreview(null); }} />
         </label>
-        <button type="submit" disabled={busy || !file} className="rounded-lg bg-teal-600 px-4 py-2 text-white disabled:opacity-50">Preview rows</button>
+        <button type="submit" disabled={busy || !file} className="rounded-lg bg-[var(--btn-primary)] px-4 py-2 text-white disabled:opacity-50">Preview rows</button>
       </form>
       {busy && <p role="status">Working...</p>}
-      {error && <p role="alert" className="text-red-300">{error}</p>}
-      {notice && <p role="status" className="text-emerald-300">{notice}</p>}
+      {error && <p role="alert" className="text-[var(--danger-text)]">{error}</p>}
+      {notice && <p role="status" className="text-[var(--success-text)]">{notice}</p>}
       {preview && (
         <div className="space-y-4">
           <div className="overflow-x-auto">
@@ -100,12 +100,12 @@ export default function DataImport({ onSaved }) {
                 <th scope="col" className="p-2">Result</th>
               </tr></thead>
               <tbody>{preview.rows.map(({ row, input, error: rowError, conflict }) => (
-                <tr key={row} className="border-t border-slate-800">
+                <tr key={row} className="border-t border-[var(--border)]">
                   <td className="p-2">{row}</td>
                   {Object.entries(input).map(([key, value]) => <td key={key} className="p-2">{value}</td>)}
-                  <td className={rowError ? 'p-2 text-red-300' : 'p-2 text-emerald-300'}>{rowError || 'Ready'}
+                  <td className={rowError ? 'p-2 text-[var(--danger-text)]' : 'p-2 text-[var(--success-text)]'}>{rowError || 'Ready'}
                     {preview.token && conflict?.canAdd && (
-                      <label className="mt-2 flex items-center gap-2 text-white">
+                      <label className="mt-2 flex items-center gap-2 text-[var(--text-primary)]">
                         <input type="checkbox" disabled={busy} checked={addToExisting.includes(row)}
                           onChange={event => {
                             const checked = event.target.checked;
@@ -121,7 +121,7 @@ export default function DataImport({ onSaved }) {
           </div>
           {preview.alreadyImported ? <p role="status">This file has already been imported.</p> : preview.token ? (
             <button type="button" onClick={save} disabled={busy || !ready}
-              className="rounded-lg bg-teal-600 px-4 py-2 text-white disabled:opacity-50">Confirm import of {preview.rows.length} rows</button>
+              className="rounded-lg bg-[var(--btn-primary)] px-4 py-2 text-white disabled:opacity-50">Confirm import of {preview.rows.length} rows</button>
           ) : <p role="alert">Correct the highlighted rows, then upload the corrected file.</p>}
         </div>
       )}

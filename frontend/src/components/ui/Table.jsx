@@ -51,7 +51,7 @@ export function Table({
         <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg-surface)]">
           <table className="w-full border-collapse text-sm">
             <thead>
-              <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)]/70">
+              <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)]">
                 {visibleColumns.map((col) => (
                   <th
                     key={col.key}
@@ -67,7 +67,7 @@ export function Table({
               {rows.map((row, idx) => (
                 <tr
                   key={rowKey ? rowKey(row, idx) : idx}
-                  className="hover:bg-[var(--bg-subtle)]/60 transition-colors"
+                  className="hover:bg-[var(--bg-subtle)] transition-colors"
                 >
                   {visibleColumns.map((col) => (
                     <td

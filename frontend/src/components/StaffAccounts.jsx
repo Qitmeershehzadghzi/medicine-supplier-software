@@ -33,7 +33,7 @@ export default function StaffAccounts() {
   }
 
   return (
-    <section className="space-y-5 rounded-2xl bg-slate-900 p-5">
+    <section className="space-y-5 rounded-2xl bg-[var(--bg-surface)] p-5">
       <h2 className="text-xl font-bold">Staff accounts</h2>
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => {
         event.preventDefault();
@@ -44,27 +44,27 @@ export default function StaffAccounts() {
             <input required type={field === 'password' ? 'password' : field === 'email' ? 'email' : 'text'}
               minLength={field === 'password' ? 12 : undefined} autoComplete={field === 'password' ? 'new-password' : undefined}
               value={values[field]} onChange={event => setValues({ ...values, [field]: event.target.value })}
-              className="rounded-lg border border-slate-700 bg-slate-950 p-2" />
+              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] p-2" />
           </label>
         ))}
         <label className="grid">Role
           <select value={values.workspaceRole} onChange={event => setValues({ ...values, workspaceRole: event.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-950 p-2">
+            className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] p-2">
             <option value="operator">Operator</option><option value="salesman">Salesman</option>
           </select>
         </label>
-        <button disabled={busy} className="self-end rounded-lg bg-teal-600 p-2 font-medium text-white">Add staff account</button>
+        <button disabled={busy} className="self-end rounded-lg bg-[var(--btn-primary)] p-2 font-medium text-white">Add staff account</button>
       </form>
-      {error && <p role="alert" className="text-red-300">{error}</p>}
-      {notice && <p role="status" className="text-emerald-300">{notice}</p>}
-      {accounts.length === 0 && <p className="text-slate-300">Add a staff account using the form above.</p>}
-      <ul className="divide-y divide-slate-700">
+      {error && <p role="alert" className="text-[var(--danger-text)]">{error}</p>}
+      {notice && <p role="status" className="text-[var(--success-text)]">{notice}</p>}
+      {accounts.length === 0 && <p className="text-[var(--text-primary)]">Add a staff account using the form above.</p>}
+      <ul className="divide-y divide-[var(--border)]">
         {accounts.map(account => (
           <li key={account._id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <span>{account.name} · @{account.username} · {account.workspaceRole} · {account.isActive ? 'Active' : 'Disabled'}</span>
             <div className="flex flex-wrap gap-3">
-              <button type="button" disabled={busy} className="text-teal-300" onClick={() => { setReset(account); setPassword(''); }}>Reset password</button>
-              <button type="button" disabled={busy} className="text-amber-300" onClick={() => {
+              <button type="button" disabled={busy} className="text-[var(--primary)]" onClick={() => { setReset(account); setPassword(''); }}>Reset password</button>
+              <button type="button" disabled={busy} className="text-[var(--warning-text)]" onClick={() => {
                 if (account.isActive && !window.confirm(`Disable ${account.name} and revoke their sessions?`)) return;
                 update(() => api.patch(`/users/${account._id}`, { isActive: !account.isActive }), 'Account status updated.');
               }}>{account.isActive ? 'Disable' : 'Enable'}</button>
@@ -82,9 +82,9 @@ export default function StaffAccounts() {
       }}>
         <label className="grid">New password for {reset.name}
           <input required minLength={12} type="password" autoComplete="new-password" value={password}
-            onChange={event => setPassword(event.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 p-2" />
+            onChange={event => setPassword(event.target.value)} className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] p-2" />
         </label>
-        <button disabled={busy} className="rounded-lg bg-teal-600 px-4 py-2">Reset</button>
+        <button disabled={busy} className="rounded-lg bg-[var(--btn-primary)] px-4 py-2">Reset</button>
         <button type="button" onClick={() => { setReset(null); setPassword(''); }}>Cancel</button>
       </form>}
     </section>

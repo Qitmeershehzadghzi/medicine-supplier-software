@@ -51,9 +51,12 @@ function Workspace() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[var(--bg-app)] flex items-center justify-center">
-        <div className="flex items-center gap-3 text-[var(--primary)] font-semibold text-base">
-          <div className="w-5 h-5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
-          <span>Loading PharmaDistro…</span>
+        <div className="flex flex-col items-center gap-4">
+          <img src="/pharmadistro.svg" alt="" className="h-14 w-14 rounded-2xl shadow-[var(--shadow-md)]" />
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-[var(--text-secondary)]">
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--primary)] border-t-transparent" />
+            <span>Opening your workspace…</span>
+          </div>
         </div>
       </div>
     );
