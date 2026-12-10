@@ -193,8 +193,10 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
 
     // Smart default: remember last rate & discount for this store + medicine
     const lastRates = readJson(LS_LAST_RATES, {});
-    const remembered = lastRates[`${selectedCustomerId}:${medId}`];
-    const defaultTp = remembered?.tp ?? med.pricing?.tpPerBox ?? 0;
+    const catalogRate = med.pricing?.tpPerBox ?? 0;
+    const priorRate = lastRates[`${selectedCustomerId}:${medId}`];
+    const remembered = priorRate?.catalogRate === catalogRate ? priorRate : undefined;
+    const defaultTp = remembered?.tp ?? catalogRate;
     const defaultDisc = remembered?.discount ?? med.pricing?.defaultTradeDiscount ?? 0;
 
     setTpPrice(String(defaultTp));
@@ -234,6 +236,7 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
     if (selectedCustomerId) {
       const lastRates = readJson(LS_LAST_RATES, {});
       lastRates[`${selectedCustomerId}:${selectedMedicine._id}`] = {
+      catalogRate: selectedMedicine.pricing?.tpPerBox ?? 0,
         tp: rate,
         discount: disc,
       };

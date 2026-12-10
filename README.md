@@ -44,7 +44,12 @@ address, phone and drug license in Business Settings before printing or sharing.
 
 Open **Receive stock** at `/stock/receive` to choose a supplier and enter each
 medicine's batch, expiry, received boxes and cost. Save the delivery to update
-stock and the supplier ledger. Previous customer invoices are at `/invoices`.
+stock and the supplier ledger. **Company Stock** at `/stock` lists medicines by
+company, including medicines with zero boxes. It shows physical and sellable
+boxes separately. Use **Add stock** on a medicine to preselect it for the new
+delivery. The owner can also select **Update default prices** to record the new
+cost, selling price or retail price in the same transaction. Previous customer
+invoices are at `/invoices`.
 A static frontend host must serve `index.html` for workspace URLs on refresh.
 
 For deployment, use the checklist in [SECURITY.md](SECURITY.md). Set `FRONTEND_ORIGINS` to the exact frontend origin in production. If the app and API share a domain, configure the web server to route `/api` to Express. Otherwise, set `VITE_API_BASE_URL` to the backend HTTPS API base before building the frontend. Monitor `GET /health` for application and database status.

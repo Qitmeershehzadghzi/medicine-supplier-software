@@ -4,6 +4,10 @@ import Company from '../../src/models/Company.js';
 import Customer from '../../src/models/Customer.js';
 import Expense from '../../src/models/Expense.js';
 import LedgerEntry from '../../src/models/LedgerEntry.js';
+import AuditEvent from '../../src/models/AuditEvent.js';
+import BatchStock from '../../src/models/BatchStock.js';
+import Medicine from '../../src/models/Medicine.js';
+import User from '../../src/models/User.js';
 import { request } from '../helpers/api.js';
 import { connectTestDb, daysFromNow, disconnectTestDb } from '../helpers/db.js';
 
@@ -107,4 +111,88 @@ test('monthly money report uses the Pakistan month boundary and distinguishes mo
   assert.deepEqual(report.body.data.totals, { moneyIn: 130.31, moneyOut: 32.24, net: 98.07 });
   assert.equal(report.body.data.entries.length, 6);
   assert.equal((await api('GET', 'reports/monthly-activity?month=2041-13')).status, 400);
+});
+
+test('company stock includes zero-stock medicines and restocks an existing medicine with optional price updates', { skip: !ready }, async () => {
+  const api = await ownerApi();
+  const company = await Company.create({ name: 'Restock Pharma', code: 'RESTOCK' });
+  const other = await Company.create({ name: 'Other Supplier', code: 'OTHER-STOCK' });
+  const store = await Customer.create({ storeName: 'Restock Medical', phone: '03001111111', address: 'Road', routeArea: 'Central' });
+  const values = { brandName: 'Restock Medicine', genericFormula: 'Test Ingredient', strength: '500 mg',
+    packaging: { boxesPerCarton: 10 }, pricing: { costPerBox: 100, tpPerBox: 150, mrpPerBox: 175 } };
+  const result = await api('POST', 'medicines', { ...values, company: company.id });
+  assert.equal(result.status, 201);
+  const medicine = result.body.data._id;
+  const otherMedicine = (await api('POST', 'medicines', { ...values, company: other.id })).body.data._id;
+  async function stock() {
+    const response = await api('GET', 'inventory/summary');
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    return response.body.data.find(row => row._id === medicine);
+  }
+
+  const purchase = (batchNumber, expiryDate, boxes, updates = {}) => ({
+    companyId: company.id, items: [{ medicineId: medicine, batchNumber, expiryDate,
+      packagingBought: { boxes }, costPriceBox: 100, ...updates }]
+  });
+  assert.equal((await stock()).sellable, 0);
+  assert.equal((await stock()).company._id, company.id);
+  const firstExpiry = daysFromNow(20).toISOString();
+  const secondExpiry = daysFromNow(40).toISOString();
+  assert.equal((await api('POST', 'purchases', purchase('SOLD', firstExpiry, 12))).status, 201);
+  const sale = await api('POST', 'sales', { customerId: store.id, items: [{ medicineId: medicine, boxes: 12 }] });
+  assert.equal(sale.status, 201);
+  assert.equal((await stock()).onHand, 0);
+
+  const restock = await api('POST', 'purchases', purchase('RESTOCKED', secondExpiry, 20, {
+    costPriceBox: 110, tpPriceBox: 160, mrpPriceBox: 190, updateCatalogPrices: true
+  }));
+  assert.equal(restock.status, 201, JSON.stringify(restock.body));
+  const row = await stock();
+  assert.equal(row.onHand, 20);
+  assert.equal(row.sellable, 20);
+  assert.equal(row.pricing.costPerBox, 110);
+  assert.equal(row.pricing.tpPerBox, 160);
+  assert.equal(row.pricing.mrpPerBox, 190);
+  assert.equal(await Medicine.countDocuments({ company: company.id }), 1);
+  const audited = await AuditEvent.findOne({ entity: 'medicine', entityId: medicine, action: 'rates changed' });
+  assert.equal(audited.before.pricing.tpPerBox, 150);
+  assert.equal(audited.after.pricing.tpPerBox, 160);
+  assert.equal((await api('GET', 'sales/' + sale.body.data._id)).body.data.items[0].tpPriceBox, 150);
+
+  const mismatch = await api('POST', 'purchases', purchase('RESTOCKED', daysFromNow(41).toISOString(), 5, {
+    tpPriceBox: 999, updateCatalogPrices: true
+  }));
+  assert.equal(mismatch.status, 400);
+  assert.equal((await stock()).onHand, 20);
+  assert.equal((await stock()).pricing.tpPerBox, 160);
+
+  const more = await api('POST', 'purchases', purchase('restocked', secondExpiry, 5, { costPriceBox: 115 }));
+  assert.equal(more.status, 201);
+  const restockedBatches = await BatchStock.find({ medicine, batchNumber: 'RESTOCKED' });
+  assert.equal(restockedBatches.length, 1);
+  assert.equal(restockedBatches[0].totalBoxesAvailable, 25);
+  assert.equal((await stock()).pricing.costPerBox, 110);
+
+  await BatchStock.create([
+    { medicine, batchNumber: 'EXPIRED', expiryDate: new Date('2000-01-01'), totalBoxesAvailable: 3 },
+    { medicine, batchNumber: 'HELD', expiryDate: secondExpiry, totalBoxesAvailable: 4, isDamaged: true }
+  ]);
+  const overview = (await api('GET', 'inventory/summary')).body.data;
+  const held = overview.find(item => item._id === medicine);
+  assert.deepEqual([held.onHand, held.sellable], [32, 25]);
+  const empty = overview.find(item => item._id === otherMedicine);
+  assert.deepEqual([empty.company._id, empty.sellable], [other.id, 0]);
+
+  const operator = await User.create({
+    name: 'Restock Operator', username: 'restock-operator', email: 'restock-operator@example.test',
+    password: 'Restock Operator Password', workspaceRole: 'operator'
+  });
+  const login = await request('POST', '/api/auth/login', { body: { username: operator.username, password: 'Restock Operator Password' } });
+  assert.equal(login.status, 200);
+  const forbidden = await request('POST', '/api/purchases', {
+    token: login.body.data.token,
+    body: purchase('RESTOCKED', secondExpiry, 1, { tpPriceBox: 750, updateCatalogPrices: true })
+  });
+  assert.equal(forbidden.status, 403);
+  assert.deepEqual([(await stock()).sellable, (await stock()).pricing.tpPerBox], [25, 160]);
 });

@@ -8,6 +8,7 @@ import { postCompanyTransaction } from '../services/ledgerService.js';
 import { quantityToBoxes } from '../services/unitConversionService.js';
 import { withTransaction, withSession } from '../utils/withTransaction.js';
 import { generateDocumentNumber } from '../utils/documentNumber.js';
+import { deleteCache } from '../services/cacheService.js';
 
 const toDateFilter = (startDate, endDate) => {
   const range = {};
@@ -80,6 +81,12 @@ export const createPurchaseBill = async (req, res, next) => {
 
     // Pre-validate every item (medicine, batch number, expiry, whole-box quantities)
     for (const item of items) {
+      if (item.updateCatalogPrices !== undefined && typeof item.updateCatalogPrices !== 'boolean') {
+        return res.status(400).json({ success: false, message: 'Choose whether to update the default prices.' });
+      }
+      if (item.updateCatalogPrices && req.user.workspaceRole !== 'owner') {
+        return res.status(403).json({ success: false, message: 'Only the owner can change default medicine prices.' });
+      }
       wholeQuantity(item.bonusBoxes, 'Bonus boxes');
       percentage(item.tradeDiscountPercent);
       percentage(item.cashDiscountPercent, 'Cash discount');
@@ -113,11 +120,12 @@ export const createPurchaseBill = async (req, res, next) => {
       let calculatedGross = 0;
       let calculatedDiscount = 0;
       const processedItems = [];
+      const priceUpdates = new Map();
 
       // Process each item & inward stock
       for (const item of items) {
         const medicine = await withSession(Medicine.findById(item.medicineId), session);
-        if (!medicine) {
+        if (!medicine || !medicine.isActive || String(medicine.company) !== String(companyId)) {
           throw Object.assign(new Error(`Medicine ID ${item.medicineId} not found`), { statusCode: 400 });
         }
 
@@ -128,6 +136,12 @@ export const createPurchaseBill = async (req, res, next) => {
         const costPerBox = Number(item.costPriceBox ?? medicine.pricing.costPerBox);
         const tpPerBox = Number(item.tpPriceBox ?? medicine.pricing.tpPerBox);
         const mrpPerBox = Number(item.mrpPriceBox ?? medicine.pricing.mrpPerBox);
+        if (item.updateCatalogPrices) {
+          if (priceUpdates.has(medicine.id)) {
+            throw Object.assign(new Error('Choose one line to update the default prices for ' + medicine.brandName), { statusCode: 400 });
+          }
+          priceUpdates.set(medicine.id, { medicine, prices: { costPerBox, tpPerBox, mrpPerBox } });
+        }
 
         const tradeDiscountPercent = percentage(item.tradeDiscountPercent);
         const amounts = purchaseLineAmounts(totalBoxes, bonusBoxes, costPerBox, tradeDiscountPercent, item.cashDiscountPercent);
@@ -190,6 +204,15 @@ export const createPurchaseBill = async (req, res, next) => {
         }, session);
       }
 
+      for (const { medicine, prices } of priceUpdates.values()) {
+        if (Object.entries(prices).every(([key, value]) => value === medicine.pricing[key])) continue;
+        const before = medicine.toObject();
+        for (const [key, value] of Object.entries(prices)) medicine.set('pricing.' + key, value);
+        await medicine.save({ session });
+        await recordAudit({ actor: req.user._id, action: 'rates changed', entity: 'medicine', entityId: medicine._id,
+          reason: 'Stock receipt ' + purchaseBill.billNumber, before, after: medicine.toObject() }, session);
+      }
+
       // 3. Post to Company Ledger (credit increases our payable to company)
       if (netAmount > 0 || Number(paidAmount) > 0) {
         await postCompanyTransaction({
@@ -206,9 +229,10 @@ export const createPurchaseBill = async (req, res, next) => {
       }
 
       await recordAudit({ actor: req.user._id, action: 'created', entity: 'purchase', entityId: purchaseBill._id, after: purchaseBill.toObject() }, session);
-      return { purchaseBill };
+      return { purchaseBill, updatePrices: priceUpdates.size > 0 };
     });
 
+    if (result.updatePrices) await deleteCache('medicines:*');
     res.status(201).json({
       success: true,
       message: 'Purchase bill created and stock updated successfully',

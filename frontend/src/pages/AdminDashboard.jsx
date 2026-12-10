@@ -18,6 +18,7 @@ import ProfitReport from '../components/ProfitReport';
 import MonthlyActivity from '../components/MonthlyActivity';
 import Returns from '../components/Returns';
 import Operations from '../components/Operations';
+import StockOverview from '../components/StockOverview';
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { navigateWorkspace } from '../useWorkspaceLocation.js';
@@ -65,7 +66,7 @@ const navGroups = [
     label: 'Stock & Dispatch',
     icon: Boxes,
     items: [
-      { key: 'inventory', label: 'Stock Search', shortcut: 'F5', icon: Search },
+      { key: 'inventory', label: 'Company Stock', shortcut: 'F5', icon: Search },
       { key: 'expiry', label: 'Expiry & Alerts', icon: Clock },
       { key: 'warehouse', label: 'Warehouse', icon: Warehouse },
       { key: 'delivery', label: 'Delivery Sheets', icon: Truck },
@@ -119,7 +120,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
   const [customers, setCustomers] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [expenses, setExpenses] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -335,7 +336,11 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
       action={activeTab !== 'billing' ? { key: 'billing', label: 'New Invoice' } : null}
     >
 
-      {['inventory', 'purchases', 'sales', 'statements'].includes(activeTab) && <Operations key={activeTab} mode={activeTab} companies={companies} customers={customers} medicines={medicines} onSaved={fetchDashboardData} canCancel={activeTab === 'sales'} canManageCatalog />}
+      {activeTab === 'inventory' && query.get('view') !== 'batches' && <StockOverview />}
+      {(['purchases', 'sales', 'statements'].includes(activeTab) || (activeTab === 'inventory' && query.get('view') === 'batches')) &&
+        <Operations key={activeTab} mode={activeTab} companies={companies} customers={customers} medicines={medicines}
+          initialMedicineId={query.get('medicine') || ''} catalogLoading={loading} onSaved={fetchDashboardData}
+          canCancel={activeTab === 'sales'} canManageCatalog />}
       {activeTab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} canAddStore onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}
       {activeTab === 'warehouse' && <WarehouseDashboard />}
       {activeTab === 'expiry' && <ExpiryAlerts />}

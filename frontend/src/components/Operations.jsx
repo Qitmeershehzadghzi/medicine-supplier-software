@@ -11,13 +11,15 @@ const button = 'min-h-[44px] px-4 py-2 rounded-lg bg-[var(--btn-primary)] text-w
 function Table({ headers, rows }) {
   return <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{headers.map(h => <th key={h} className="p-3 text-[var(--text-secondary)] border-b border-[var(--border-strong)]">{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="p-3 border-b border-[var(--border)]">{c}</td>)}</tr>)}</tbody></table>{!rows.length && <p className="p-6 text-[var(--text-secondary)]">No records found.</p>}</div>;
 }
-export default function Operations({ mode, companies, customers, medicines, onSaved, readOnly = false, canCancel = false, canManageCatalog = false }) {
+export default function Operations({ mode, companies, customers, medicines, onSaved, readOnly = false, canCancel = false,
+  canManageCatalog = false, initialMedicineId = '', catalogLoading = false }) {
   const [records, setRecords] = useState([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false), [search, setSearch] = useState('');
   const [party, setParty] = useState(''), [partyType, setPartyType] = useState('customer'), [balance, setBalance] = useState(0);
   const [invoice, setInvoice] = useState(null);
   const [stockStatus, setStockStatus] = useState('all');
   const parties = partyType === 'company' && mode === 'statements' ? companies : customers;
+  const initialMedicine = initialMedicineId ? medicines.find(item => item._id === initialMedicineId && item.isActive) : undefined;
   const load = async signal => {
     setLoading(true); setError('');
     try {
@@ -48,10 +50,18 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     {error && <p role="alert" className="p-3 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)]">{error}</p>}
     {notice && <p role="status" className="p-3 rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">{notice}</p>}
     {mode === 'inventory' && <div className="space-y-4"><div className="grid sm:grid-cols-3 gap-3">{[['Expired batches', records.filter(r => r.expiryStatus === 'expired').length], ['Expires within 30 days', records.filter(r => r.expiryStatus === 'near_30_days').length], ['Medicines to reorder', lowStock.length]].map(([label, count]) => <div key={label} className="rounded-xl bg-[var(--bg-subtle)] p-4"><p className="text-[var(--text-secondary)]">{label}</p><strong className="text-2xl">{count}</strong></div>)}</div><label>Batch status<select className={field} value={stockStatus} onChange={e => setStockStatus(e.target.value)}>{[['all', 'All batches'], ['expired', 'Expired'], ['near_30_days', 'Expiry within 30 days'], ['near_90_days', 'Expiry in 31–90 days'], ['valid', 'Valid beyond 90 days'], ['damaged', 'Quarantined']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><details><summary className="cursor-pointer text-[var(--warning-text)]">Reorder list ({lowStock.length})</summary><Table headers={['Medicine', 'Company', 'Sellable boxes', 'Reorder level', 'Shortfall']} rows={lowStock.map(m => [m.brandName, m.company?.name, m.totalStockBoxes || 0, m.reorderLevelBoxes, Math.max(0, m.reorderLevelBoxes - (m.totalStockBoxes || 0))])} /></details></div>}
-    {mode === 'purchases' && <ReceiveStockForm companies={companies} medicines={medicines}
-      canManageCatalog={canManageCatalog} onSaved={() => { load(); onSaved?.(); }} />}
+    {mode === 'purchases' && (initialMedicineId && !initialMedicine
+      ? (catalogLoading ? <p role="status">Loading medicine…</p> : <div className="space-y-2">
+        <p role="alert">This medicine is unavailable for restocking. Check the medicine or supplier in Company Stock.</p>
+        <a className="stock-batch-link" href={workspacePaths.inventory}>Company stock</a>
+      </div>)
+      : <ReceiveStockForm key={initialMedicine?._id || 'delivery'} companies={companies} medicines={medicines} initialMedicine={initialMedicine}
+        canManageCatalog={canManageCatalog} onSaved={() => { load(); onSaved?.(); }} />)}
     {mode === 'purchases' && <h3 className="text-base font-bold">Recent purchases</h3>}
-    {mode === 'inventory' && <a className={button + ' inline-flex items-center'} href={workspacePaths.purchases}>Receive stock</a>}
+    {mode === 'inventory' && <div className="flex flex-wrap gap-2">
+      <a className="stock-batch-link" href={workspacePaths.inventory}>Company stock</a>
+      <a className={button + ' inline-flex items-center'} href={workspacePaths.purchases}>Receive stock</a>
+    </div>}
     {mode === 'sales' && !readOnly && <div className="flex flex-wrap items-end justify-between gap-3">
       <label className="grid min-w-0 gap-1">Medical store
         <select className={field} value={party} onChange={e => setParty(e.target.value)}>

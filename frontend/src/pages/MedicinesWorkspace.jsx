@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Archive, ArrowLeft, Boxes, PackagePlus, Pencil, Pill, Plus, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import api from '../api/client';
 import { Badge, Button, Card } from '../components/ui';
+import { navigateWorkspace } from '../useWorkspaceLocation.js';
+import { workspacePaths } from '../workspaceRoutes.js';
 
 const categories = ['Tablets', 'Capsules', 'Syrups & Suspensions', 'Injections', 'Ointments & Creams',
   'Eye & Ear Drops', 'Drops', 'Syrups', 'Powders', 'Infusions / IV Fluids', 'Inhalers & Sprays', 'Sachets', 'Suppositories'];
@@ -78,58 +80,6 @@ function MedicineForm({ medicine, companies, onSave, onBack, busy }) {
       </fieldset>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save medicine'}</Button>
-        <Button variant="secondary" disabled={busy} onClick={onBack}>Cancel</Button>
-      </div>
-    </form>
-  );
-}
-
-function ReceiptForm({ medicine, onSave, onBack, busy }) {
-  function submit(event) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    onSave({
-      companyId: medicine.company._id,
-      paymentMode: values.get('paymentMode'),
-      billNumber: values.get('reference').trim(),
-      items: [{
-        medicineId: medicine._id,
-        batchNumber: values.get('batch').trim(),
-        expiryDate: values.get('expiry'),
-        packagingBought: { boxes: Number(values.get('boxes')), cartons: 0 },
-        costPriceBox: Number(values.get('cost')),
-        bonusBoxes: Number(values.get('bonus')),
-        tradeDiscountPercent: Number(values.get('tradeDiscount')),
-        cashDiscountPercent: Number(values.get('cashDiscount'))
-      }]
-    });
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-[var(--text-secondary)]">Supplier: {medicine.company.name}. Saving records a purchase and adds the boxes to this batch.</p>
-      <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Field label="Batch number"><input name="batch" required className={fieldStyle} /></Field>
-        <Field label="Expiry date"><input name="expiry" type="date" required className={fieldStyle} /></Field>
-        <Field label="Boxes received"><input name="boxes" type="number" min="1" step="1" required className={fieldStyle} /></Field>
-        <Field label="Purchase cost per box (Rs)">
-          <input name="cost" type="number" min="0" step="0.01" required defaultValue={medicine.pricing?.costPerBox} className={fieldStyle} />
-        </Field>
-        <Field label="Payment">
-          <select name="paymentMode" className={fieldStyle}><option value="credit">On credit</option><option value="cash">Paid in cash</option></select>
-        </Field>
-        <Field label="Supplier bill number (optional)"><input name="reference" className={fieldStyle} /></Field>
-        <details className="rounded-lg border border-[var(--border)] p-3 sm:col-span-2">
-          <summary className="cursor-pointer text-sm font-semibold">Bonus and discounts</summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <Field label="Free boxes"><input name="bonus" type="number" min="0" step="1" className={fieldStyle} /></Field>
-            <Field label="Trade discount (%)"><input name="tradeDiscount" type="number" min="0" max="100" step="0.01" className={fieldStyle} /></Field>
-            <Field label="Cash discount (%)"><input name="cashDiscount" type="number" min="0" max="100" step="0.01" className={fieldStyle} /></Field>
-          </div>
-        </details>
-      </fieldset>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save purchase & receive stock'}</Button>
         <Button variant="secondary" disabled={busy} onClick={onBack}>Cancel</Button>
       </div>
     </form>
@@ -333,14 +283,13 @@ export default function MedicinesWorkspace({ companies, onChanged, onNavigate })
                   {mode && <Button size="sm" variant="ghost" disabled={busy} icon={ArrowLeft} onClick={() => { setMode(null); setError(''); }}>Stock details</Button>}
                 </div>
                 {mode === 'edit' ? <MedicineForm key={medicine._id} medicine={medicine} companies={companies} onSave={saveMedicine} onBack={() => setMode(null)} busy={busy} />
-                  : mode === 'receipt' ? <ReceiptForm medicine={medicine} busy={busy} onBack={() => setMode(null)}
-                    onSave={body => save(() => api.post('/purchases', body), 'Purchase saved and stock received.')} />
                   : <>
                     <StockDetails medicine={medicine} />
                     <div className="flex flex-wrap gap-2">
                       {medicine.isActive === false ? <Button disabled={busy} icon={RotateCcw} onClick={changeActive}>Restore medicine</Button> : (
                         <>
-                          {companies.some(company => company._id === medicine.company?._id) && <Button disabled={busy} icon={PackagePlus} onClick={() => setMode('receipt')}>Receive stock</Button>}
+                          {companies.some(company => company.isActive !== false && company._id === medicine.company?._id) &&
+                            <Button disabled={busy} icon={PackagePlus} onClick={() => navigateWorkspace(workspacePaths.purchases + '?medicine=' + encodeURIComponent(medicine._id))}>Add stock</Button>}
                           <Button disabled={busy} variant="secondary" icon={Pencil} onClick={() => setMode('edit')}>Edit medicine</Button>
                           <Button disabled={busy} variant="ghost" icon={Archive} onClick={changeActive}>Archive medicine</Button>
                         </>

@@ -5,7 +5,7 @@ import {
 
 const tasks = [
   { key: 'purchases', label: 'Receive stock', detail: 'Add boxes from a supplier delivery', icon: PackagePlus, tone: 'apricot', shortcut: 'F3' },
-  { key: 'master_medicine', label: 'Medicines', detail: 'Find a medicine or update stock', icon: Pill, tone: 'mint' },
+  { key: 'master_medicine', label: 'Medicines', detail: 'Add or edit medicine records', icon: Pill, tone: 'mint' },
   { key: 'payments', label: 'Receive payment', detail: 'Record a medical store payment', icon: Wallet, tone: 'lavender', shortcut: 'F4' }
 ];
 
@@ -80,6 +80,11 @@ export default function HomeView({ groups, onNavigate, onShowTour, summary }) {
         <aside className="home-side">
           <section aria-labelledby="stock-watch-title">
             <h2 className="home-section-title" id="stock-watch-title">Stock watch</h2>
+            <button type="button" className="home-watch mb-2" onClick={() => onNavigate('inventory')}>
+              <span className="task-icon task-icon--mint"><PackagePlus size={22} aria-hidden="true" /></span>
+              <span className="home-watch-copy"><strong>Company stock</strong><span>Check boxes by company or add to an existing medicine</span></span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
             <button type="button" className="home-watch" onClick={() => onNavigate('expiry')}>
               <span className="task-icon task-icon--apricot"><Clock3 size={22} aria-hidden="true" /></span>
               <span className="home-watch-copy">

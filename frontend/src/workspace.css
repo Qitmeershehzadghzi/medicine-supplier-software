@@ -281,6 +281,15 @@ kbd { font-family: inherit; }
 .medicine-details { scroll-margin-top: calc(var(--header-height) + 1rem); }
 .operations-entry > label { min-width: 0; }
 .stock-entry { display: grid; gap: 1rem; }
+.stock-overview-item { display: grid; gap: .7rem; padding: 1rem; }
+.stock-overview-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; color: var(--text-secondary); font-size: .82rem; }
+.stock-overview-figures strong { display: block; overflow-wrap: anywhere; color: var(--text-primary); font-size: .92rem; font-variant-numeric: tabular-nums; }
+.stock-add-link, .stock-batch-link { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; width: fit-content; padding: .45rem .75rem; border-radius: .65rem; font-size: .88rem; font-weight: 750; color: var(--primary-soft-text); background: var(--primary-soft); }
+.stock-batch-link { border: 1px solid var(--border); color: var(--text-primary); background: var(--bg-surface); }
+.stock-add-link:hover, .stock-batch-link:hover { color: var(--text-primary); background: var(--bg-hover); }
+@media (min-width: 768px) {
+  .stock-overview-item { grid-template-columns: minmax(11rem, 1fr) minmax(15rem, 1fr) minmax(7.5rem, auto); align-items: center; }
+}
 .entry-panel, .stock-line { border: 1px solid var(--border); border-radius: var(--panel-radius); padding: clamp(.85rem, 2vw, 1.2rem); }
 .entry-panel { background: var(--bg-surface); }
 .stock-line { display: grid; gap: .8rem; background: var(--bg-subtle); }

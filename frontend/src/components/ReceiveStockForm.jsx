@@ -5,15 +5,20 @@ import { Button, Input, SearchSelect, Select } from './ui';
 import { workspacePaths } from '../workspaceRoutes.js';
 
 let nextLineId = 0;
-const blankLine = () => ({
-  id: ++nextLineId, medicineId: '', batchNumber: '', expiryDate: '', boxes: '', rate: '',
-  bonus: '', discount: '', cashDiscount: ''
+const medicineDefaults = medicine => ({
+  medicineId: medicine?._id || '', rate: medicine?.pricing?.costPerBox ?? '',
+  discount: medicine?.pricing?.defaultTradeDiscount || '', updatePrices: false,
+  tradePrice: medicine?.pricing?.tpPerBox ?? '', retailPrice: medicine?.pricing?.mrpPerBox ?? ''
+});
+const blankLine = medicine => ({
+  id: ++nextLineId, batchNumber: '', expiryDate: '', boxes: '', bonus: '', cashDiscount: '',
+  ...medicineDefaults(medicine)
 });
 const money = value => 'Rs ' + Number(value).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export default function ReceiveStockForm({ companies, medicines, canManageCatalog, onSaved }) {
-  const [companyId, setCompanyId] = useState('');
-  const [lines, setLines] = useState(() => [blankLine()]);
+export default function ReceiveStockForm({ companies, medicines, initialMedicine, canManageCatalog, onSaved }) {
+  const [companyId, setCompanyId] = useState(initialMedicine?.company?._id || initialMedicine?.company || '');
+  const [lines, setLines] = useState(() => [blankLine(initialMedicine)]);
   const [payment, setPayment] = useState('credit');
   const [paid, setPaid] = useState('');
   const [reference, setReference] = useState('');
@@ -54,12 +59,23 @@ export default function ReceiveStockForm({ companies, medicines, canManageCatalo
         items: lines.map(line => ({
           medicineId: line.medicineId, batchNumber: line.batchNumber.trim(), expiryDate: line.expiryDate,
           packagingBought: { boxes: Number(line.boxes), cartons: 0 }, costPriceBox: Number(line.rate),
-          bonusBoxes: Number(line.bonus), tradeDiscountPercent: Number(line.discount), cashDiscountPercent: Number(line.cashDiscount)
+          bonusBoxes: Number(line.bonus), tradeDiscountPercent: Number(line.discount), cashDiscountPercent: Number(line.cashDiscount),
+          ...(line.updatePrices && {
+            updateCatalogPrices: true,
+            ...(line.tradePrice !== '' && { tpPriceBox: Number(line.tradePrice) }),
+            ...(line.retailPrice !== '' && { mrpPriceBox: Number(line.retailPrice) })
+          })
         }))
       });
       const bill = data.data;
       setSaved({ number: bill.billNumber, boxes: bill.items.reduce((sum, item) => sum + item.totalBoxes + item.bonusBoxes, 0) });
-      setLines([blankLine()]);
+      if (initialMedicine) {
+        const item = bill.items[0];
+        const pricing = lines[0].updatePrices
+          ? { ...initialMedicine.pricing, costPerBox: item.costPriceBox, tpPerBox: item.tpPriceBox, mrpPerBox: item.mrpPriceBox }
+          : initialMedicine.pricing;
+        setLines([blankLine({ ...initialMedicine, pricing })]);
+      } else setLines([blankLine()]);
       setPaid('');
       setReference('');
       onSaved?.();
@@ -72,16 +88,23 @@ export default function ReceiveStockForm({ companies, medicines, canManageCatalo
     <form className="stock-entry" onSubmit={receive}>
       {saved && <p role="status" className="rounded-xl bg-[var(--success-soft)] p-3 text-[var(--success-text)]">
         <strong>{saved.boxes} boxes added to stock.</strong> Purchase {saved.number} saved.
+        {canManageCatalog && <> <a className="font-semibold underline" href={workspacePaths.inventory}>View company stock</a></>}
       </p>}
       <fieldset disabled={saving} className="min-w-0 space-y-5">
-        <section className="entry-panel">
+        {initialMedicine ? <section className="entry-panel flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-bold">Add stock for {[initialMedicine.brandName, initialMedicine.strength].filter(Boolean).join(' ')}</h3>
+            <p className="text-sm text-[var(--text-secondary)]">{initialMedicine.company?.name || companyOptions.find(option => option.id === companyId)?.label}</p>
+          </div>
+          <a className="stock-batch-link" href={workspacePaths.inventory}>Back to company stock</a>
+        </section> : <section className="entry-panel">
           <h3 className="billing-step"><span>1</span> Choose the supplier</h3>
           <SearchSelect label="Supplier" value={companyId} items={companyOptions} placeholder="Search company name"
             onChange={id => { if (id !== companyId) { setCompanyId(id); setLines([blankLine()]); } }} />
           {!companyOptions.length && <p className="entry-help">
             {canManageCatalog ? <a href={workspacePaths.master_company}>Add a company first</a> : 'Ask the owner to add your supplier.'}
           </p>}
-        </section>
+        </section>}
         {companyId && <section className="entry-panel">
           <h3 className="billing-step"><span>2</span> Enter the delivered stock</h3>
           {!medicineOptions.length ? <p className="entry-help">
@@ -91,14 +114,14 @@ export default function ReceiveStockForm({ companies, medicines, canManageCatalo
               {lines.map((line, index) => (
                 <div className="stock-line" key={line.id}>
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="font-bold">Medicine {index + 1}</h4>
+                    {!initialMedicine && <h4 className="font-bold">Medicine {index + 1}</h4>}
                     {lines.length > 1 && <Button variant="ghost" size="sm" icon={Trash2} onClick={() => setLines(current => current.filter(item => item.id !== line.id))}>Remove</Button>}
                   </div>
-                  <SearchSelect label="Medicine" value={line.medicineId} items={medicineOptions} placeholder="Search name or strength"
+                  {!initialMedicine && <SearchSelect label="Medicine" value={line.medicineId} items={medicineOptions} placeholder="Search name or strength"
                     onChange={medicineId => {
                       const product = companyMedicines.find(item => item._id === medicineId);
-                      change(line.id, { medicineId, rate: product?.pricing?.costPerBox ?? '', discount: product?.pricing?.defaultTradeDiscount || '' });
-                    }} />
+                      change(line.id, medicineDefaults(product));
+                    }} />}
                   <div className="grid min-w-0 gap-3 min-[390px]:grid-cols-2 xl:grid-cols-4">
                     <Input label="Batch number" value={line.batchNumber} onChange={e => change(line.id, { batchNumber: e.target.value })} required />
                     <Input label="Expiry date" type="date" value={line.expiryDate} onChange={e => change(line.id, { expiryDate: e.target.value })} required />
@@ -112,10 +135,21 @@ export default function ReceiveStockForm({ companies, medicines, canManageCatalo
                         <Input key={key} label={label} type="number" min="0" max={max} step={step} value={line[key]} onChange={e => change(line.id, { [key]: e.target.value })} />)}
                     </div>
                   </details>
+                  {canManageCatalog && line.medicineId && <details className="rounded-lg border border-[var(--border)] px-3">
+                    <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold">Update default prices</summary>
+                    <label className="flex min-h-11 items-center gap-2 pb-2 text-sm">
+                      <input type="checkbox" checked={line.updatePrices} onChange={e => change(line.id, { updatePrices: e.target.checked })} />
+                      Save the cost above and the prices below as the medicine's defaults
+                    </label>
+                    {line.updatePrices && <div className="grid gap-3 pb-3 sm:grid-cols-2">
+                      <Input label="Selling price per box (Rs)" type="number" min="0" step=".01" value={line.tradePrice} onChange={e => change(line.id, { tradePrice: e.target.value })} />
+                      <Input label="Retail price per box (Rs)" type="number" min="0" step=".01" value={line.retailPrice} onChange={e => change(line.id, { retailPrice: e.target.value })} />
+                    </div>}
+                  </details>}
                 </div>
               ))}
             </div>
-            <Button variant="secondary" icon={Plus} className="mt-3" onClick={() => setLines(current => [...current, blankLine()])}>Add another medicine</Button>
+            {!initialMedicine && <Button variant="secondary" icon={Plus} className="mt-3" onClick={() => setLines(current => [...current, blankLine()])}>Add another medicine</Button>}
           </>}
         </section>}
         {companyId && medicineOptions.length > 0 && <section className="entry-panel">
