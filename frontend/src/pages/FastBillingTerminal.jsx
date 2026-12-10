@@ -253,6 +253,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
       {
         medicineId: selectedMedicine._id,
         brandName: selectedMedicine.brandName,
+        strength: selectedMedicine.strength,
         companyName: selectedMedicine.company?.name || '',
         companyLogo: selectedMedicine.company?.logo || '',
         batchId: selectedBatchId || undefined,
@@ -425,7 +426,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
         .filter((m) => m.isActive !== false)
         .map((m) => ({
           id: m._id,
-          label: m.brandName,
+    label: [m.brandName, m.strength].filter(Boolean).join(' '),
           sublabel: `${m.genericFormula || 'Medicine'} · ${m.company?.name || 'Company'}`,
           rightText: `Rs ${Number(m.pricing?.tpPerBox || 0).toFixed(2)}/box`,
           rightSubtext: `Stock: ${m.totalStockBoxes ?? 0} boxes`,
@@ -598,7 +599,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                       size="sm"
                     />
                     <span className="font-bold text-[var(--text-primary)]">
-                      {selectedMedicine.brandName}
+                  {[selectedMedicine.brandName, selectedMedicine.strength].filter(Boolean).join(' ')}
                     </span>
                     <span className="text-[var(--text-muted)]">
                       Rate: {money(tpPrice)} · Disc: {discountPercent || 0}%
@@ -712,7 +713,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                             />
                             <div>
                               <span className="block font-semibold text-[var(--text-primary)]">
-                                {item.brandName}
+                                {[item.brandName, item.strength].filter(Boolean).join(' ')}
                               </span>
                               <span className="block text-xs text-[var(--text-muted)]">
                                 {item.batchNumber}

@@ -21,9 +21,14 @@ export const getMedicines = async (req, res, next) => {
     if (companyId) query.company = companyId;
 
     if (search) {
+      if (typeof search !== 'string' || search.length > 120) {
+        return res.status(400).json({ success: false, message: 'Keep medicine search within 120 characters.' });
+      }
+      const literalSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { brandName: { $regex: search, $options: 'i' } },
-        { genericFormula: { $regex: search, $options: 'i' } }
+        { brandName: { $regex: literalSearch, $options: 'i' } },
+        { genericFormula: { $regex: literalSearch, $options: 'i' } },
+        { strength: { $regex: literalSearch, $options: 'i' } }
       ];
     }
 
@@ -103,6 +108,7 @@ export const createMedicine = async (req, res, next) => {
     const {
       brandName,
       genericFormula,
+      strength,
       category,
       company,
       packaging,
@@ -129,6 +135,7 @@ export const createMedicine = async (req, res, next) => {
     const medicine = await createAudited(Medicine, {
       brandName: brandNameValue,
       genericFormula: genericFormulaValue,
+      strength,
       category: category || 'Tablets',
       company,
       packaging: {

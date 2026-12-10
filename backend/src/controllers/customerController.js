@@ -13,11 +13,15 @@ export const getCustomers = async (req, res, next) => {
     const query = { isActive: true };
     if (routeArea) query.routeArea = routeArea;
     if (search) {
+      if (typeof search !== 'string' || search.length > 120) {
+        return res.status(400).json({ success: false, message: 'Keep store search within 120 characters.' });
+      }
+      const literalSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { storeName: { $regex: search, $options: 'i' } },
-        { ownerName: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-        { routeArea: { $regex: search, $options: 'i' } }
+        { storeName: { $regex: literalSearch, $options: 'i' } },
+        { ownerName: { $regex: literalSearch, $options: 'i' } },
+        { phone: { $regex: literalSearch, $options: 'i' } },
+        { routeArea: { $regex: literalSearch, $options: 'i' } }
       ];
     }
 

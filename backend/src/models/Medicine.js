@@ -14,6 +14,7 @@ const medicineSchema = new mongoose.Schema({
     trim: true,
     index: true
   },
+  strength: { type: String, trim: true, maxlength: 80 },
   category: {
     type: String,
     enum: MEDICINE_CATEGORIES,

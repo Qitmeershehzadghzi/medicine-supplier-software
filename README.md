@@ -4,7 +4,7 @@ PharmaDistro uses one configured workspace sign-in and one dashboard for compani
 
 ## Start locally
 
-Requires Node.js 20+ and MongoDB configured as a **replica set**, or a MongoDB Atlas connection. Billing, returns, collections and payments intentionally refuse to run on a standalone MongoDB server: all stock, bill and ledger changes must commit together.
+Requires Node.js **20.19 or newer** and MongoDB configured as a **replica set**, or a MongoDB Atlas connection. Billing, returns, collections and payments intentionally refuse to run on a standalone MongoDB server: all stock, bill and ledger changes must commit together.
 
 1. Install dependencies with `npm install --prefix backend` and `npm install --prefix frontend`.
 2. Copy `backend/.env.example` to `backend/.env`.
@@ -16,13 +16,14 @@ For a local MongoDB replica set, launch MongoDB with `--replSet rs0`, initialize
 
 ## Business workflow
 
-1. Create companies, medicines and medical stores in the dashboard. Medicine pricing is per whole box; cartons convert to the medicine's configured box count.
+1. Open **Parties & Masters** to create companies and medical stores. Use **Medicines** to add the brand, generic name, strength (for example, 500 mg) and price per box. Cartons convert to the medicine's configured box count. Archive a medicine to remove it from billing while keeping stock and invoice history.
 2. **Purchases:** select a company, add medicine lines, batch numbers and actual expiry dates, quantities, free scheme boxes, rates and discounts. Saving posts the supplier payable and receives stock. Expired purchases and medicines belonging to another company are rejected.
 3. **Stock & Reorder:** search batches and review reorder levels. **Expiry Alerts** shows exact dates and available quantities for expired, 30-day and 31–90-day batches. Inventory CSV exports support reconciliation. Zero-stock medicines are included in reorder alerts.
 4. **Sales & Invoices:** open New invoice from a medical store or choose the store in Sales & Invoices, then add whole-box lines, bonus boxes, prices and discounts. Valid batches are allocated in earliest-expiry order. Expired or quarantined stock cannot be sold. View an existing invoice to print or save it as PDF.
-5. **Payments:** use Receive payment on a medical-store row. Customer receipts settle oldest outstanding invoices. **Party Statements** show references, debits, credits and running balances and can be exported as CSV.
+5. **Payments:** use **Receive payment** for stores or **Accounts & Reports → Pay Supplier** for companies. Customer receipts settle oldest outstanding invoices. **Party Statements** show references, debits, credits and running balances and can be exported as CSV.
 6. **Returns & Claims:** process customer credit notes or supplier debit notes. Customer returns cannot exceed the stock/net value previously sold for the customer and batch. Damaged/expired customer returns stay on the return claim, outside sellable inventory; they do not quarantine sound stock sharing the batch number. Returned stock requires a real expiry date. The return screen includes batches with zero remaining stock for customer returns.
 7. **Dispatch & Delivery:** create a gate pass under Stock Adjustments & Dispatch. Use Delivery & Collections to update delivery status and record cash.
+8. **Month end:** open **Accounts & Reports → Monthly Money Report** and choose a month. The report uses Pakistan time and the ledger posting date. It shows payments at billing, later store receipts, supplier payments and operating expenses. Credit sales, unpaid purchases, returns and balance adjustments appear separately in the entries. Reconcile cheque clearance and any refunds with bank records. Use **Profit Reports** for accrual profit and loss.
 
 Purchase trade and cash discounts apply sequentially. Purchase stock cost includes discounts and spreads the actual purchase value across paid plus bonus boxes. Repeated inward receipts use weighted average batch cost. Sales profit subtracts the cost of all supplied boxes, including free boxes. Existing historical stock costs and invoices are not rewritten.
 
@@ -33,6 +34,8 @@ Purchase trade and cash discounts apply sequentially. Purchase stock cost includ
 `npm test --prefix backend` additionally runs database integration suites. When TEST_MONGO_URI is set, the suites fail if a writable replica set cannot be reached. Without it, they may skip if the default local database is unavailable. Test databases use generated names and are removed by the tests. Use an isolated test server.
 
 Build the dashboard with `npm run build --prefix frontend`.
+
+For deployment, use the checklist in [SECURITY.md](SECURITY.md). Set `FRONTEND_ORIGINS` to the exact frontend origin in production. If the app and API share a domain, configure the web server to route `/api` to Express. Otherwise, set `VITE_API_BASE_URL` to the backend HTTPS API base before building the frontend. Monitor `GET /health` for application and database status.
 
 ## Operational notes
 

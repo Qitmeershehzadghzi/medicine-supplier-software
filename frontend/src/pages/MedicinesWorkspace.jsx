@@ -22,6 +22,7 @@ function MedicineForm({ medicine, companies, onSave, onBack, busy }) {
     onSave({
       brandName: values.get('brandName').trim(),
       genericFormula: values.get('genericFormula').trim(),
+      strength: values.get('strength').trim(),
       category: values.get('category'),
       company: values.get('company'),
       packaging: { boxesPerCarton: Number(values.get('pack')), unitLabel: medicine?.packaging?.unitLabel || 'Box' },
@@ -41,6 +42,7 @@ function MedicineForm({ medicine, companies, onSave, onBack, busy }) {
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Field label="Medicine name"><input name="brandName" required defaultValue={medicine?.brandName} className={fieldStyle} /></Field>
         <Field label="Generic name"><input name="genericFormula" required defaultValue={medicine?.genericFormula} className={fieldStyle} /></Field>
+        <Field label="Strength"><input name="strength" maxLength={80} placeholder="e.g. 500 mg" defaultValue={medicine?.strength} className={fieldStyle} /></Field>
         <Field label="Company">
           <select name="company" required defaultValue={medicine?.company?._id || ''} className={fieldStyle}>
             <option value="">Select a company</option>
@@ -95,7 +97,10 @@ function ReceiptForm({ medicine, onSave, onBack, busy }) {
         batchNumber: values.get('batch').trim(),
         expiryDate: values.get('expiry'),
         packagingBought: { boxes: Number(values.get('boxes')), cartons: 0 },
-        costPriceBox: Number(values.get('cost'))
+        costPriceBox: Number(values.get('cost')),
+        bonusBoxes: Number(values.get('bonus')),
+        tradeDiscountPercent: Number(values.get('tradeDiscount')),
+        cashDiscountPercent: Number(values.get('cashDiscount'))
       }]
     });
   }
@@ -114,6 +119,14 @@ function ReceiptForm({ medicine, onSave, onBack, busy }) {
           <select name="paymentMode" className={fieldStyle}><option value="credit">On credit</option><option value="cash">Paid in cash</option></select>
         </Field>
         <Field label="Supplier bill number (optional)"><input name="reference" className={fieldStyle} /></Field>
+        <details className="rounded-lg border border-[var(--border)] p-3 sm:col-span-2">
+          <summary className="cursor-pointer text-sm font-semibold">Bonus and discounts</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <Field label="Free boxes"><input name="bonus" type="number" min="0" step="1" className={fieldStyle} /></Field>
+            <Field label="Trade discount (%)"><input name="tradeDiscount" type="number" min="0" max="100" step="0.01" className={fieldStyle} /></Field>
+            <Field label="Cash discount (%)"><input name="cashDiscount" type="number" min="0" max="100" step="0.01" className={fieldStyle} /></Field>
+          </div>
+        </details>
       </fieldset>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save purchase & receive stock'}</Button>
@@ -200,7 +213,7 @@ export default function MedicinesWorkspace({ companies, onChanged, onNavigate })
   }, [selected, revision]);
 
   const search = query.trim().toLowerCase();
-  const filtered = records?.filter(item => [item.brandName, item.genericFormula, item.company?.name]
+  const filtered = records?.filter(item => [item.brandName, item.genericFormula, item.strength, item.company?.name]
     .some(value => value?.toLowerCase().includes(search)));
   const refresh = () => setRevision(value => value + 1);
 

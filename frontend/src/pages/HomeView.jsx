@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, CalendarDays, ChevronDown, Pill, Receipt, ShoppingBag, Wallet } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronDown, Clock, Pill, Receipt, ShoppingBag, Wallet } from 'lucide-react';
 import Brand from '../components/Brand';
 
 const tasks = [
@@ -9,9 +9,9 @@ const tasks = [
   { key: 'payments', label: 'Receive payment', detail: 'Record a store payment', icon: Wallet, shortcut: 'F4' }
 ];
 
-export default function HomeView({ groups, onNavigate }) {
+export default function HomeView({ groups, onNavigate, summary }) {
   const [expanded, setExpanded] = useState(null);
-  const today = new Intl.DateTimeFormat('en-PK', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+  const today = new Intl.DateTimeFormat('en-PK', { timeZone: 'Asia/Karachi', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
 
   return (
     <div className="space-y-7 pb-6 sm:pt-3">
@@ -45,6 +45,18 @@ export default function HomeView({ groups, onNavigate }) {
           </button>
         ))}
       </section>
+
+      {(summary?.nearExpiryCount > 0 || summary?.expiredCount > 0) && (
+        <button type="button" onClick={() => onNavigate('expiry')}
+          className="flex w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3 text-left">
+          <Clock size={20} className="text-[var(--warning-text)]" aria-hidden="true" />
+          <span className="flex-1">
+            <strong className="block">Stock expiry alerts</strong>
+            <span className="text-sm text-[var(--text-secondary)]">{summary.nearExpiryCount} expiring within 30 days · {summary.expiredCount} expired</span>
+          </span>
+          <ArrowRight size={17} aria-hidden="true" />
+        </button>
+      )}
 
       <section aria-labelledby="all-options-title" className="space-y-3">
         <h2 id="all-options-title" className="text-base font-bold">More options</h2>

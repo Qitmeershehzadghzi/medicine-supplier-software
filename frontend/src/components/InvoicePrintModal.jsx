@@ -103,7 +103,9 @@ export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelIn
               <tbody>{rows.map((item, index) => (
                 <tr key={item._id || index} className="break-inside-avoid border-b border-[var(--border)] align-top">
                   <td className="py-1 pr-1">
-                    {item.medicine?.brandName || item.brandName || 'Medicine'}
+                    {item.medicineName || item.medicine?.brandName || item.brandName || 'Medicine'}
+                    {(item.medicineName ? item.medicineStrength : item.medicine?.strength) &&
+                      <span className="ml-1">{item.medicineName ? item.medicineStrength : item.medicine.strength}</span>}
                     {thermal && <span className="block">{item.batchNumber} · {date(item.expiryDate)}</span>}
                   </td>
                   {!thermal && <td>{item.batchNumber} / {date(item.expiryDate)}</td>}

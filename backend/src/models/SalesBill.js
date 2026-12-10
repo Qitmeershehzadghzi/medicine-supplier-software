@@ -11,6 +11,8 @@ const salesItemSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'BatchStock'
   },
+  medicineName: String,
+  medicineStrength: String,
   batchNumber: {
     type: String,
     required: true
@@ -22,7 +24,11 @@ const salesItemSchema = new mongoose.Schema({
   quantityBoxes: {
     type: Number,
     required: true,
-    min: 1 // Billable whole boxes sold from this batch
+    min: 0, // An allocation can contain only bonus boxes.
+    validate: {
+      validator(value) { return value > 0 || this.bonusBoxes > 0; },
+      message: 'An invoice batch must contain at least one box'
+    }
   },
   bonusBoxes: {
     type: Number,

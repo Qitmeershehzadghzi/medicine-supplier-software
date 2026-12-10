@@ -6,7 +6,7 @@ const money = value => Number(value || 0).toLocaleString('en-PK', { minimumFract
 const date = value => value ? new Date(value).toLocaleDateString('en-PK') : '—';
 const field = 'bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm w-full';
 const button = 'px-4 py-2 rounded-lg bg-[var(--btn-primary)] text-white disabled:opacity-40';
-const blank = () => ({ medicineId: '', boxes: 1, bonusBoxes: 0, rate: '', discount: 0, batchNumber: '', expiryDate: '' });
+const blank = () => ({ medicineId: '', boxes: 1, bonusBoxes: 0, rate: '', discount: 0, cashDiscount: 0, batchNumber: '', expiryDate: '' });
 function Table({ headers, rows }) {
   return <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{headers.map(h => <th key={h} className="p-3 text-[var(--text-secondary)] border-b border-[var(--border-strong)]">{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="p-3 border-b border-[var(--border)]">{c}</td>)}</tr>)}</tbody></table>{!rows.length && <p className="p-6 text-[var(--text-secondary)]">No records found.</p>}</div>;
 }
@@ -44,13 +44,25 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     }
     return { ...line, [key]: value };
   }));
-  const total = lines.reduce((sum, l) => sum + Number(l.boxes) * Number(l.rate) * (1 - Number(l.discount) / 100), 0);
+  const total = lines.reduce((sum, line) => {
+    const afterTrade = Number(line.boxes) * Number(line.rate) * (1 - Number(line.discount) / 100);
+    return sum + (purchase ? afterTrade * (1 - Number(line.cashDiscount) / 100) : afterTrade);
+  }, 0);
   const saveBill = async e => {
     e.preventDefault(); if (busy) return; setBusy(true); setError(''); setNotice('');
     try {
-      const items = lines.map(l => purchase ? { medicineId: l.medicineId, packagingBought: { boxes: Number(l.boxes), cartons: 0 }, bonusBoxes: Number(l.bonusBoxes), costPriceBox: Number(l.rate), tradeDiscountPercent: Number(l.discount), batchNumber: l.batchNumber, expiryDate: l.expiryDate } : { medicineId: l.medicineId, boxes: Number(l.boxes), bonusBoxes: Number(l.bonusBoxes), tpPriceBox: Number(l.rate), discountPercent: Number(l.discount) });
-      const cashPayment = purchase ? Math.round(total * 100) / 100 : 0;
-      const { data } = await api.post(purchase ? '/purchases' : '/sales', { [purchase ? 'companyId' : 'customerId']: party, items, paymentMode, paidAmount: paymentMode === 'cash' ? cashPayment : Number(paid), ...(purchase && reference ? { billNumber: reference } : {}) });
+      const items = lines.map(line => purchase ? {
+        medicineId: line.medicineId, packagingBought: { boxes: Number(line.boxes), cartons: 0 },
+        bonusBoxes: Number(line.bonusBoxes), costPriceBox: Number(line.rate), tradeDiscountPercent: Number(line.discount),
+        cashDiscountPercent: Number(line.cashDiscount), batchNumber: line.batchNumber, expiryDate: line.expiryDate
+      } : {
+        medicineId: line.medicineId, boxes: Number(line.boxes), bonusBoxes: Number(line.bonusBoxes),
+        tpPriceBox: Number(line.rate), discountPercent: Number(line.discount)
+      });
+      const { data } = await api.post(purchase ? '/purchases' : '/sales', {
+        [purchase ? 'companyId' : 'customerId']: party, items, paymentMode,
+        paidAmount: paymentMode === 'cash' ? 0 : Number(paid), ...(purchase && reference ? { billNumber: reference } : {})
+      });
       setNotice(`${data.message}${data.creditWarning ? ' — ' + data.creditWarning : ''}`);
       setLines([blank()]); setPaid(0); setReference(''); await load(); onSaved();
     } catch (e) { setError(e.response?.data?.message || 'Bill could not be saved.'); }
@@ -73,8 +85,14 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     {billing && !readOnly && <form onSubmit={saveBill} className="space-y-4">
       <div className="grid sm:grid-cols-3 gap-3"><label>{purchase ? 'Company' : 'Medical store'}<select required className={field} value={party} onChange={e => { setParty(e.target.value); if (purchase) setLines([blank()]); }}><option value="">{purchase ? 'Select company' : 'Select medical store'}</option>{parties.filter(p => p.isActive !== false).map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label>{purchase && <label>Supplier bill number (optional)<input className={field} value={reference} onChange={e => setReference(e.target.value)} /></label>}</div>
       {lines.map((line, i) => <div key={i} className="grid sm:grid-cols-4 lg:grid-cols-8 gap-2 border border-[var(--border-strong)] rounded-xl p-3">
-        <label className="sm:col-span-2">Medicine<select required className={field} value={line.medicineId} onChange={e => changeLine(i, 'medicineId', e.target.value)}><option value="">Select medicine</option>{medicines.filter(m => m.isActive !== false && (!purchase || String(m.company?._id || m.company) === party)).map(m => <option value={m._id} key={m._id}>{m.brandName}</option>)}</select></label>
-        {[['boxes', 'Boxes', 1, undefined, 1], ['bonusBoxes', 'Free boxes', 0, undefined, 1], ['rate', 'Rs / box', 0, undefined, 0.01], ['discount', 'Discount %', 0, 100, 0.01]].map(([key, label, min, max, step]) => <label key={key}>{label}<input required type="number" className={field} min={min} max={max} step={step} value={line[key]} onChange={e => changeLine(i, key, e.target.value)} /></label>)}
+        <label className="sm:col-span-2">Medicine<select required className={field} value={line.medicineId} onChange={e => changeLine(i, 'medicineId', e.target.value)}><option value="">Select medicine</option>{medicines.filter(m => m.isActive !== false && (!purchase || String(m.company?._id || m.company) === party)).map(m => <option value={m._id} key={m._id}>{[m.brandName, m.strength].filter(Boolean).join(' ')}</option>)}</select></label>
+        {[
+          ['boxes', 'Boxes', 1, undefined, 1],
+          ['bonusBoxes', 'Free boxes', 0, undefined, 1],
+          ['rate', 'Rs / box', 0, undefined, 0.01],
+          ['discount', purchase ? 'Trade discount %' : 'Discount %', 0, 100, 0.01],
+          ...(purchase ? [['cashDiscount', 'Cash discount %', 0, 100, 0.01]] : [])
+        ].map(([key, label, min, max, step]) => <label key={key}>{label}<input required type="number" className={field} min={min} max={max} step={step} value={line[key]} onChange={e => changeLine(i, key, e.target.value)} /></label>)}
         {purchase && <><label>Batch<input required className={field} value={line.batchNumber} onChange={e => changeLine(i, 'batchNumber', e.target.value)} /></label><label>Expiry<input required type="date" className={field} value={line.expiryDate} onChange={e => changeLine(i, 'expiryDate', e.target.value)} /></label></>}
         <button type="button" className="text-[var(--danger-text)]" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove line</button>
       </div>)}

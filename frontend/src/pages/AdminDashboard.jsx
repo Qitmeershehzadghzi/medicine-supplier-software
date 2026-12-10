@@ -15,6 +15,7 @@ import FastBillingTerminal from './FastBillingTerminal';
 import WarehouseDashboard from './WarehouseDashboard';
 import DeliveryDashboard from './DeliveryDashboard';
 import ProfitReport from '../components/ProfitReport';
+import MonthlyActivity from '../components/MonthlyActivity';
 import Returns from '../components/Returns';
 import Operations from '../components/Operations';
 import React, { useState, useEffect } from 'react';
@@ -86,7 +87,9 @@ const navGroups = [
     items: [
       { key: 'aging', label: 'Credit Aging', icon: CreditCard },
       { key: 'expenses', label: 'Expenses', icon: DollarSign },
+      { key: 'supplier_payment', label: 'Pay Supplier', icon: CreditCard },
       { key: 'profit', label: 'Profit Reports', icon: TrendingUp },
+      { key: 'monthly_activity', label: 'Monthly Money Report', icon: FileText },
     ],
   },
   {
@@ -120,6 +123,8 @@ export default function AdminDashboard() {
   // Payment Form modal
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentPending, setPaymentPending] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+  const [paymentParty, setPaymentParty] = useState('customer');
   const [initialStoreId, setInitialStoreId] = useState('');
   const [selectedPartyId, setSelectedPartyId] = useState('');
   const [payAmount, setPayAmount] = useState('');
@@ -163,8 +168,7 @@ export default function AdminDashboard() {
         setActiveTab('purchases');
       } else if (e.key === 'F4') {
         e.preventDefault();
-        setSelectedPartyId((prev) => prev || customers[0]?._id || '');
-        setShowPaymentModal(true);
+        if (!showPaymentModal) openPayment('customer');
       } else if (e.key === 'F5') {
         e.preventDefault();
         setActiveTab('inventory');
@@ -283,9 +287,10 @@ export default function AdminDashboard() {
     e.preventDefault();
     if (paymentPending) return;
     setPaymentPending(true);
+    setPaymentError('');
     try {
-      await api.post('/ledgers/customer-payment', {
-        customerId: selectedPartyId,
+      await api.post('/ledgers/' + paymentParty + '-payment', {
+        [paymentParty + 'Id']: selectedPartyId,
         amount: Number(payAmount),
         paymentMethod: payMethod,
         description: payNotes
@@ -298,15 +303,26 @@ export default function AdminDashboard() {
       setPayNotes('');
       fetchDashboardData();
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Failed to record payment.');
+      setPaymentError(err.response?.data?.message || 'Failed to record payment.');
+    } finally {
+      setPaymentPending(false);
     }
   };
 
+  function openPayment(party, partyId = '') {
+    setPaymentParty(party);
+    setSelectedPartyId(partyId);
+    setPayAmount('');
+    setPayMethod('cash');
+    setPayNotes('');
+    setPaymentError('');
+    setShowPaymentModal(true);
+  }
+
   const handleNavSelect = (key) => {
     setInitialStoreId('');
-    if (key === 'payments') {
-      setSelectedPartyId((prev) => prev || customers[0]?._id || '');
-      setShowPaymentModal(true);
+    if (key === 'payments' || key === 'supplier_payment') {
+      openPayment(key === 'supplier_payment' ? 'company' : 'customer');
       return;
     }
     setActiveTab(key);
@@ -330,6 +346,7 @@ export default function AdminDashboard() {
       {activeTab === 'profit' && <ProfitReport />}
 
       {activeTab === 'backups' && <Backups />}
+      {activeTab === 'monthly_activity' && <MonthlyActivity />}
       {activeTab === 'audit' && <AuditLog />}
       {activeTab === 'users' && <StaffAccounts />}
       {activeTab === 'settings' && <BusinessSettings />}
@@ -355,7 +372,7 @@ export default function AdminDashboard() {
       )}
 
       {activeTab === 'overview' && (
-        <HomeView groups={navGroups} onNavigate={handleNavSelect} />
+        <HomeView groups={navGroups} onNavigate={handleNavSelect} summary={summary} />
       )}
 
       {activeTab === 'master_medicine' && (
@@ -605,7 +622,7 @@ export default function AdminDashboard() {
                               New invoice
                             </button>
                             <button type="button" className="text-[var(--primary)] hover:underline"
-                              onClick={() => { setSelectedPartyId(c._id); setShowPaymentModal(true); }}>
+                              onClick={() => openPayment('customer', c._id)}>
                               Receive payment
                             </button>
                           </div>
@@ -656,10 +673,7 @@ export default function AdminDashboard() {
                 Customer Recovery Aging List
               </h3>
               <button
-                onClick={() => {
-                  setSelectedPartyId('');
-                  setShowPaymentModal(true);
-                }}
+                onClick={() => openPayment('customer')}
                 className="px-3 py-1.5 bg-[var(--btn-primary)] hover:bg-[var(--btn-primary-hover)] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md"
               >
                 <Plus className="w-3.5 h-3.5" /> Record Payment Receipt
@@ -877,22 +891,25 @@ export default function AdminDashboard() {
       {/* Payment Receipt / Voucher Modal */}
       {showPaymentModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl w-full max-w-md p-6 space-y-4 shadow-[var(--shadow-lg)]">
-            <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-[var(--success-text)]" /> Receive Customer Payment (Khata)
+          <div role="dialog" aria-modal="true" aria-labelledby="payment-title" className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl w-full max-w-md p-6 space-y-4 shadow-[var(--shadow-lg)]">
+            <h3 id="payment-title" className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-[var(--success-text)]" /> {paymentParty === 'company' ? 'Pay supplier' : 'Receive store payment'}
             </h3>
 
             <form onSubmit={handleRecordPayment} className="space-y-3">
+              {paymentError && <p role="alert" className="text-sm text-[var(--danger-text)]">{paymentError}</p>}
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Select Medical Store</label>
+                <label htmlFor="payment-party" className="block text-sm font-bold text-[var(--text-secondary)] mb-1">{paymentParty === 'company' ? 'Company' : 'Medical store'}</label>
                 <select
+                  id="payment-party"
+                  autoFocus
                   required
                   value={selectedPartyId}
                   onChange={(e) => setSelectedPartyId(e.target.value)}
                   className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-sm text-[var(--text-primary)]"
                 >
-                  <option value="">-- Choose Store --</option>
-                  {customers.map(c => <option key={c._id} value={c._id}>{c.storeName} (Bal: Rs. {c.currentBalance?.toLocaleString()})</option>)}
+                  <option value="">Select a {paymentParty === 'company' ? 'company' : 'store'}</option>
+                  {(paymentParty === 'company' ? companies : customers).map(c => <option key={c._id} value={c._id}>{c.storeName || c.name} (Rs {c.currentBalance?.toLocaleString()})</option>)}
                 </select>
               </div>
 
@@ -917,7 +934,7 @@ export default function AdminDashboard() {
                   onChange={(e) => setPayMethod(e.target.value)}
                   className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-sm text-[var(--text-primary)]"
                 >
-                  <option value="cash">Cash Collection</option>
+                  <option value="cash">Cash</option>
                   <option value="cheque">Cheque</option>
                   <option value="bank_transfer">Online Bank Transfer</option>
                 </select>

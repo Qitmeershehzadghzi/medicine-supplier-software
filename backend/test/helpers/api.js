@@ -11,9 +11,11 @@ import imports from '../../src/routes/importRoutes.js';
 import ledger from '../../src/routes/ledgerRoutes.js';
 import business from '../../src/routes/businessRoutes.js';
 import inventory from '../../src/routes/inventoryRoutes.js';
+import medicines from '../../src/routes/medicineRoutes.js';
+import purchases from '../../src/routes/purchaseRoutes.js';
 
 const app = express();
-for (const [path, router] of Object.entries({ auth, reports, sales, users, backups, imports, ledgers: ledger, 'business-profile': business, inventory })) {
+for (const [path, router] of Object.entries({ auth, reports, sales, users, backups, imports, ledgers: ledger, 'business-profile': business, inventory, medicines, purchases })) {
   app.use('/api/' + path, router);
 }
 app.use(errorHandler);
@@ -41,6 +43,7 @@ export function request(method, url, { token, body } = {}) {
 
 export const staffRestricted = [
   ['GET', '/api/reports/daily-sales'],
+  ['GET', '/api/reports/monthly-activity?month=2026-12'],
   ['POST', '/api/sales/507f1f77bcf86cd799439011/cancel'],
   ['POST', '/api/users'],
   ['GET', '/api/backups'],
