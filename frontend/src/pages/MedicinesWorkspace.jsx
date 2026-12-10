@@ -265,7 +265,7 @@ export default function MedicinesWorkspace({ companies, onChanged, onNavigate })
           {mode === 'new' ? (
             <>
               <h2 className="text-lg font-bold">Add medicine</h2>
-              {companies.length ? <MedicineForm onSave={saveMedicine} onBack={() => setMode(null)} busy={busy} /> : (
+              {companies.length ? <MedicineForm companies={companies} onSave={saveMedicine} onBack={() => setMode(null)} busy={busy} /> : (
                 <div className="space-y-3"><p className="text-sm text-[var(--text-secondary)]">A company is required. Add it in Companies first.</p>
                   <Button variant="secondary" onClick={() => onNavigate('master_company')}>Open Companies</Button></div>
               )}
