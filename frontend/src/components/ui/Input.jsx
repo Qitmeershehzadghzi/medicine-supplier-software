@@ -21,7 +21,7 @@ export const Input = React.forwardRef(function Input(
   const inputId = id || autoId;
 
   return (
-    <div className={`space-y-1.5 ${containerClassName}`}>
+    <div className={`min-w-0 space-y-1.5 ${containerClassName}`}>
       {label && (
         <label
           htmlFor={inputId}
@@ -39,7 +39,7 @@ export const Input = React.forwardRef(function Input(
         <input
           ref={ref}
           id={inputId}
-          className={`w-full min-w-0 bg-transparent py-2 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none ${className}`}
+          className={`w-full min-w-0 bg-transparent py-2 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none ${className}`}
           aria-invalid={error ? 'true' : undefined}
           {...props}
         />

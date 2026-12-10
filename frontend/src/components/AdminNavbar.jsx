@@ -31,7 +31,7 @@ export default function AdminNavbar({ onShowShortcuts }) {
   const roleLabel = user?.workspaceRole === 'owner' ? 'Owner' : user?.workspaceRole || 'Staff';
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 shadow-[var(--shadow-sm)] sm:px-6">
+    <header className="shell-header">
       <Brand />
 
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
@@ -41,7 +41,7 @@ export default function AdminNavbar({ onShowShortcuts }) {
             onClick={onShowShortcuts}
             title="Keyboard shortcuts (?)"
             aria-label="Keyboard shortcuts"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-sm font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-transparent px-2 text-sm font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <HelpCircle size={17} aria-hidden="true" />
             <span className="hidden md:inline">Shortcuts</span>
@@ -53,7 +53,7 @@ export default function AdminNavbar({ onShowShortcuts }) {
           onClick={toggleTheme}
           title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
           aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-          className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-transparent px-2.5 text-[var(--text-secondary)] transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-transparent px-2 text-[var(--text-secondary)] transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
         >
           {theme === 'light' ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
         </button>
@@ -64,9 +64,9 @@ export default function AdminNavbar({ onShowShortcuts }) {
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            aria-haspopup="menu"
+            aria-label="Account options"
             aria-expanded={menuOpen}
-            className="flex min-h-[40px] items-center gap-2 rounded-lg border border-transparent py-1 pl-1 pr-2 transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg border border-transparent p-1 transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] cursor-pointer sm:pr-2"
           >
             <Avatar name={displayName} size="sm" />
             <span className="hidden min-w-0 text-left sm:block">
@@ -86,7 +86,6 @@ export default function AdminNavbar({ onShowShortcuts }) {
 
           {menuOpen && (
             <div
-              role="menu"
               className="absolute right-0 top-[calc(100%+0.5rem)] w-60 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-lg)]"
             >
               <div className="px-3 py-2">
@@ -98,12 +97,11 @@ export default function AdminNavbar({ onShowShortcuts }) {
               <div className="my-1 h-px bg-[var(--border)]" />
               <button
                 type="button"
-                role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
                   logout();
                 }}
-                className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--danger-text)] transition-colors hover:bg-[var(--danger-soft)] cursor-pointer"
+                className="flex w-full min-h-[44px] items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--danger-text)] transition-colors hover:bg-[var(--danger-soft)] cursor-pointer"
               >
                 <LogOut size={16} aria-hidden="true" />
                 Sign out

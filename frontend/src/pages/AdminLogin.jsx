@@ -2,35 +2,13 @@ import { useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  Boxes,
   Eye,
   EyeOff,
   LoaderCircle,
   LockKeyhole,
-  Receipt,
-  ShieldCheck,
   UserRound,
-  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-
-const FEATURES = [
-  {
-    icon: Receipt,
-    title: 'Bill at counter speed',
-    detail: 'Invoices, discounts and printing in a few keystrokes.',
-  },
-  {
-    icon: Boxes,
-    title: 'Control every batch',
-    detail: 'Stock, expiry alerts and warehouse dispatch together.',
-  },
-  {
-    icon: Wallet,
-    title: 'Track udhaar clearly',
-    detail: 'Store ledgers, recoveries and aging in one place.',
-  },
-];
 
 export default function AdminLogin() {
   const { login } = useAuth();
@@ -56,6 +34,7 @@ export default function AdminLogin() {
   return (
     <main className="login-shell">
       <section className="login-brand" aria-label="PharmaDistro">
+        <div className="login-art" aria-hidden="true" />
         <div className="login-wordmark">
           <img src="/pharmadistro.svg" alt="" width="42" height="42" />
           <span>PharmaDistro</span>
@@ -63,39 +42,21 @@ export default function AdminLogin() {
 
         <div className="login-brand-body">
           <h2 className="login-brand-title">
-            Your whole pharma business, one workspace.
+            From stockroom to storefront.
           </h2>
           <p className="login-brand-sub">
-            Billing, stock, dispatch and recovery &mdash; built for wholesale medicine
-            distributors.
+            Wholesale medicine billing, stock and store payments in one place.
           </p>
 
-          <ul className="login-features">
-            {FEATURES.map(({ icon: Icon, title, detail }) => (
-              <li className="login-feature" key={title}>
-                <span className="login-feature-icon">
-                  <Icon size={18} aria-hidden="true" />
-                </span>
-                <span>
-                  <strong>{title}</strong>
-                  <em>{detail}</em>
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
 
-        <p className="login-brand-foot">Trusted counter &amp; accounts workspace</p>
       </section>
 
       <section className="login-content" aria-labelledby="sign-in-title">
         <div className="login-card">
-          <span className="login-badge">
-            <ShieldCheck size={15} aria-hidden="true" /> Secure sign-in
-          </span>
-          <h1 id="sign-in-title">Welcome back</h1>
+          <h1 id="sign-in-title">Sign in</h1>
           <p className="login-intro">
-            Sign in with your PharmaDistro account to open your workspace.
+            Open your billing workspace.
           </p>
 
           <form onSubmit={submit} className="space-y-5">
@@ -150,7 +111,7 @@ export default function AdminLogin() {
             )}
 
             <button className="login-submit" disabled={pending}>
-              {pending ? 'Signing in\u2026' : 'Sign in'}
+              {pending ? 'Signing in…' : 'Sign in'}
               {pending ? (
                 <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
               ) : (

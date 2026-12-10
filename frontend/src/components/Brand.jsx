@@ -29,8 +29,8 @@ export function Brand({ size = 'md', showTagline = true, name, className = '' })
           {businessName}
         </strong>
         {showTagline && (
-          <span className="hidden text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)] sm:block">
-            Pharma distribution suite
+          <span className="hidden text-xs font-medium text-[var(--text-secondary)] sm:block">
+            Wholesale workspace
           </span>
         )}
       </div>

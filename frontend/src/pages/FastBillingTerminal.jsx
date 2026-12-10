@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  CreditCard,
   Plus,
   Printer,
   Receipt,
@@ -25,7 +24,6 @@ import {
   Toast,
 } from '../components/ui';
 
-const LS_LAST_STORE = 'pharmadistro_last_store';
 const LS_RECENT_STORES = 'pharmadistro_recent_stores';
 const LS_RECENT_MEDS = 'pharmadistro_recent_meds';
 const LS_LAST_RATES = 'pharmadistro_last_rates';
@@ -60,7 +58,7 @@ const money = (v) =>
     maximumFractionDigits: 2,
   })}`;
 
-export default function FastBillingTerminal({ onBack, onSaved }) {
+export default function FastBillingTerminal({ onBack, onSaved, canAddStore = false, initialStoreId = '' }) {
   const [customers, setCustomers] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [recentStoreIds, setRecentStoreIds] = useState(() => readJson(LS_RECENT_STORES, []));
@@ -73,6 +71,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
   const [selectedMedicineId, setSelectedMedicineId] = useState('');
   const [selectedMedicine, setSelectedMedicine] = useState(null);
   const [availableBatches, setAvailableBatches] = useState([]);
+  const [checkingBatches, setCheckingBatches] = useState(false);
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [boxQty, setBoxQty] = useState('');
   const [bonusBoxes, setBonusBoxes] = useState('');
@@ -109,6 +108,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
   const todayDisplay = useMemo(
     () =>
       new Date().toLocaleDateString('en-PK', {
+        timeZone: 'Asia/Karachi',
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -130,15 +130,10 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
         setCustomers(custList);
         setMedicines(medList);
 
-        const lastStoreId = localStorage.getItem(LS_LAST_STORE);
-        const initialStore =
-          custList.find((c) => c._id === lastStoreId) || custList[0] || null;
+        const initialStore = custList.find(customer => customer._id === initialStoreId);
 
         if (initialStore) {
           selectStore(initialStore._id, custList, false);
-          setTimeout(() => medSearchRef.current?.focus(), 60);
-        } else {
-          setTimeout(() => storeInputRef.current?.focus(), 60);
         }
       } catch {
         if (active) {
@@ -150,15 +145,21 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialStoreId]);
+
+  useEffect(() => {
+    if (!selectedMedicineId) return;
+    const controller = new AbortController();
+    setCheckingBatches(true);
+    api.get('/medicines/' + selectedMedicineId + '/batches', { signal: controller.signal })
+      .then(({ data }) => setAvailableBatches(data.data || []))
+      .catch(() => { if (!controller.signal.aborted) setAvailableBatches(null); })
+      .finally(() => { if (!controller.signal.aborted) setCheckingBatches(false); });
+    return () => controller.abort();
+  }, [selectedMedicineId]);
 
   const selectStore = async (id, list = customers, focusMed = true) => {
     setSelectedCustomerId(id);
-    try {
-      localStorage.setItem(LS_LAST_STORE, id);
-    } catch {
-      // ignore
-    }
     pushRecent(LS_RECENT_STORES, id);
     setRecentStoreIds(readJson(LS_RECENT_STORES, []));
 
@@ -167,7 +168,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
 
     try {
       const res = await api.get(`/customers/${id}`);
-      if (res.data?.success) setSelectedCustomer(res.data.data);
+      if (res.data?.success) setSelectedCustomer(current => current?._id === id ? res.data.data : current);
     } catch {
       // keep fallback
     }
@@ -177,13 +178,15 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
     }
   };
 
-  const handleSelectMedicine = async (medId) => {
+  const handleSelectMedicine = (medId) => {
     const med = medicines.find((m) => m._id === medId);
-    if (!med) return;
+    if (!med || selectedMedicineId === medId) return;
 
     setSelectedMedicineId(medId);
+    setCheckingBatches(true);
     setSelectedMedicine(med);
     setSelectedBatchId('');
+    setAvailableBatches(null);
     setBoxQty('');
     setBonusBoxes('');
     setError('');
@@ -203,27 +206,18 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
     // Focus quantity immediately so operator can type Qty + Enter
     setTimeout(() => qtyInputRef.current?.focus(), 30);
 
-    try {
-      const res = await api.get(`/inventory/batches?medicineId=${med._id}`);
-      if (res.data?.success) {
-        setAvailableBatches(
-          (res.data.data || []).filter((b) => !b.isDamaged && b.totalBoxesAvailable > 0)
-        );
-      }
-    } catch {
-      setAvailableBatches([]);
-    }
   };
 
   const handleAddToCart = () => {
+    if (checkingBatches) return;
     if (!selectedMedicine) {
       setError('Pick a medicine first, then enter the quantity.');
       medSearchRef.current?.focus();
       return;
     }
     const qty = Number(boxQty);
-    if (!qty || qty <= 0) {
-      setError('Enter a valid box quantity (at least 1).');
+    if (!Number.isSafeInteger(qty) || qty < 1) {
+      setError('Enter a whole number of boxes (at least 1).');
       qtyInputRef.current?.focus();
       return;
     }
@@ -246,7 +240,18 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
       writeJson(LS_LAST_RATES, lastRates);
     }
 
-    const batchObj = availableBatches.find((b) => b._id === selectedBatchId);
+    if (!Number.isSafeInteger(bonus) || bonus < 0 || rate < 0 || disc < 0 || disc > 100) {
+      setError('Check the rate, discount and bonus boxes before adding this medicine.');
+      return;
+    }
+    const batchObj = availableBatches?.find((b) => b._id === selectedBatchId);
+    const available = batchObj?.totalBoxesAvailable ?? availableBatches?.reduce((sum, batch) => sum + batch.totalBoxesAvailable, 0);
+    const alreadyAdded = cartItems.filter(item => item.medicineId === selectedMedicineId && (!batchObj || item.batchId === batchObj._id))
+      .reduce((sum, item) => sum + item.boxes + item.bonusBoxes, 0);
+    if (available != null && alreadyAdded + qty + bonus > available) {
+      setError('Only ' + available + ' boxes are available' + (batchObj ? ' in this batch.' : ' for this medicine.') + ' Review the quantity already added.');
+      return;
+    }
 
     setCartItems((prev) => [
       ...prev,
@@ -327,17 +332,18 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
           bonusBoxes: item.bonusBoxes,
           tpPriceBox: item.tpPriceBox,
           discountPercent: item.discountPercent,
-          ...(item.batchId ? { batchId: item.batchId } : {}),
+          ...(item.batchId ? { manualBatchId: item.batchId } : {}),
         })),
         paymentMode,
-        paidAmount: paymentMode === 'cash' ? Math.round(cartNet * 100) / 100 : paidNow,
+        paidAmount: paymentMode === 'cash' ? 0 : paidNow,
         notes: notes.trim() || undefined,
       };
 
       const res = await api.post('/sales', payload);
       if (res.data?.success) {
         const savedBill = res.data.data;
-        setPrintedInvoice(savedBill);
+        setPrintedInvoice({ ...savedBill, customer: selectedCustomer });
+        setIsPrintModalOpen(true);
         setCartItems([]);
         setPaidAmount('');
         setNotes('');
@@ -345,7 +351,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
           type: 'success',
           message: `Invoice ${savedBill.invoiceNumber} saved (${money(savedBill.netAmount)}).`,
         });
-        selectStore(selectedCustomerId, customers, true);
+        selectStore(selectedCustomerId, customers, false);
         onSaved?.();
       }
     } catch (err) {
@@ -361,6 +367,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
   // Screen-level keyboard shortcuts: F9 Save, Ctrl+P Print
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (e.defaultPrevented || document.querySelector('dialog[open], [aria-modal="true"]')) return;
       if (e.key === 'F9') {
         e.preventDefault();
         handleSaveInvoice();
@@ -455,12 +462,12 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
             </Button>
           )}
           <div>
-            <h1 className="text-xl font-bold text-[var(--text-primary)] flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)] flex items-center gap-2">
               <Receipt size={20} className="text-[var(--primary)]" aria-hidden="true" />
               New Invoice
             </h1>
             <p className="text-xs text-[var(--text-muted)]">
-              {todayDisplay} · Pick store → type medicine → Enter → Qty → Enter
+              {todayDisplay}
             </p>
           </div>
         </div>
@@ -474,7 +481,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
               shortcut="Ctrl+P"
               onClick={() => setIsPrintModalOpen(true)}
             >
-              Print Last ({printedInvoice.invoiceNumber})
+              Open last invoice
             </Button>
           )}
         </div>
@@ -497,32 +504,33 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="billing-grid">
         {/* Left: Store + Fast Entry + Items Table */}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {/* 1. Store Selection */}
           <Card padding="p-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="min-w-[260px] flex-1">
+            <h2 className="billing-step"><span>1</span> Choose a store</h2>
+            <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="min-w-0">
                 <SearchSelect
                   ref={storeInputRef}
-                  label="Medical Store"
+                  label="Medical store"
                   items={storeOptions}
                   value={selectedCustomerId}
                   recentIds={recentStoreIds}
                   onChange={(id) => selectStore(id, customers, true)}
                   placeholder="Type store name or area…"
-                  emptyMessage="No medical store found. Click '+ New Store' to add one."
+                  emptyMessage={canAddStore ? 'No matching store. Use Add new store to create one.' : 'No matching store. Ask the owner to add the store if needed.'}
                 />
               </div>
-              <Button
+              {canAddStore && <Button
                 variant="secondary"
                 size="md"
                 icon={Plus}
                 onClick={() => setShowQuickStoreModal(true)}
               >
-                New Store
-              </Button>
+                Add new store
+              </Button>}
             </div>
 
             {selectedCustomer && (
@@ -549,13 +557,16 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
 
           {/* 2. Fast Medicine Entry Bar */}
           <Card padding="p-4" className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_120px_auto] sm:items-end">
+            <h2 className="billing-step"><span>2</span> Add medicines</h2>
+            {!selectedCustomerId && <p className="entry-help">Choose a medical store to start adding medicines.</p>}
+            <div className="billing-entry">
               <SearchSelect
                 ref={medSearchRef}
-                label="Medicine (Press F5 anytime)"
+                label="Medicine"
                 items={medicineOptions}
                 value={selectedMedicineId}
                 recentIds={recentMedIds}
+                disabled={!selectedCustomerId}
                 onChange={handleSelectMedicine}
                 placeholder="Type medicine brand or formula…"
                 emptyMessage="No medicine matched your search."
@@ -563,7 +574,9 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
 
               <Input
                 ref={qtyInputRef}
-                label="Qty (Boxes)"
+                label="Boxes"
+                inputMode="numeric"
+                disabled={!selectedMedicineId}
                 type="number"
                 min="1"
                 value={boxQty}
@@ -583,9 +596,10 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                 size="md"
                 icon={Plus}
                 shortcut="Enter"
+                disabled={!selectedMedicineId || checkingBatches}
                 onClick={handleAddToCart}
               >
-                Add
+                Add medicine
               </Button>
             </div>
 
@@ -602,7 +616,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                   {[selectedMedicine.brandName, selectedMedicine.strength].filter(Boolean).join(' ')}
                     </span>
                     <span className="text-[var(--text-muted)]">
-                      Rate: {money(tpPrice)} · Disc: {discountPercent || 0}%
+                      {checkingBatches ? 'Checking stock...' : availableBatches ? availableBatches.reduce((sum, batch) => sum + batch.totalBoxesAvailable, 0) + ' boxes available' : 'Stock will be checked at save'}
                     </span>
                   </div>
 
@@ -612,12 +626,12 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                     className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline cursor-pointer"
                   >
                     {showLineMore ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    <span>More options (Rate / Bonus / Batch)</span>
+                    <span>Rate, bonus and batch</span>
                   </button>
                 </div>
 
                 {showLineMore && (
-                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-3 pt-1 min-[360px]:grid-cols-2">
                     <Input
                       label="Rate (Rs/box)"
                       type="number"
@@ -649,7 +663,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                       onChange={(e) => setSelectedBatchId(e.target.value)}
                     >
                       <option value="">Auto (Earliest Expiry)</option>
-                      {availableBatches.map((b) => (
+                      {(availableBatches || []).map((b) => (
                         <option key={b._id} value={b._id}>
                           {b.batchNumber} ({b.totalBoxesAvailable} bx · Exp{' '}
                           {new Date(b.expiryDate).toLocaleDateString('en-PK')})
@@ -664,7 +678,7 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
 
           {/* 3. Invoice Items List */}
           <Card padding="p-4">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-[var(--text-primary)]">
                 Invoice Items ({cartItems.length})
               </h2>
@@ -681,12 +695,12 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                   No medicines added yet
                 </p>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Type a medicine name above, press Enter, type quantity, and press Enter.
+                  Search for a medicine, enter the number of boxes, then choose Add medicine.
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
-                <table className="w-full border-collapse text-sm">
+              <div className="billing-items overflow-x-auto rounded-xl border border-[var(--border)]">
+                <table className="billing-items-table w-full border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs font-bold uppercase text-[var(--text-secondary)]">
                       <th className="px-3 py-2.5 text-left">#</th>
@@ -701,10 +715,10 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                   <tbody className="divide-y divide-[var(--border)]">
                     {cartItems.map((item, idx) => (
                       <tr key={idx} className="hover:bg-[var(--bg-subtle)]">
-                        <td className="px-3 py-2.5 text-[var(--text-muted)] tabular-nums">
+                        <td className="bill-index px-3 py-2.5 text-[var(--text-muted)] tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="bill-medicine px-3 py-2.5">
                           <div className="flex items-center gap-2">
                             <Avatar
                               name={item.companyName || item.brandName}
@@ -722,24 +736,24 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-2.5 text-right font-bold tabular-nums">
+                        <td data-label="Boxes" className="bill-stat px-3 py-2.5 text-right font-bold tabular-nums">
                           {item.boxes}
                         </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">
+                        <td data-label="Rate" className="bill-stat px-3 py-2.5 text-right tabular-nums">
                           {money(item.tpPriceBox)}
                         </td>
-                        <td className="px-3 py-2.5 text-right text-[var(--text-muted)] tabular-nums">
+                        <td data-label="Discount" className="bill-stat px-3 py-2.5 text-right text-[var(--text-muted)] tabular-nums">
                           {item.discountPercent}%
                         </td>
-                        <td className="px-3 py-2.5 text-right font-bold text-[var(--text-primary)] tabular-nums">
+                        <td data-label="Total" className="bill-stat px-3 py-2.5 text-right font-bold text-[var(--text-primary)] tabular-nums">
                           {money(item.lineTotal)}
                         </td>
-                        <td className="px-3 py-2.5 text-center">
+                        <td className="bill-remove px-3 py-2.5 text-center">
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
                             aria-label={`Remove ${item.brandName}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)] cursor-pointer"
                           >
                             <Trash2 size={16} aria-hidden="true" />
                           </button>
@@ -750,15 +764,14 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
                 </table>
               </div>
             )}
+            {cartItems.length > 0 && <a href="#billing-summary" className="billing-review">Review bill and payment</a>}
           </Card>
         </div>
 
         {/* Right: Sticky Live Totals & Save */}
-        <div className="lg:sticky lg:top-20 lg:self-start space-y-4">
-          <Card padding="p-5" className="space-y-4">
-            <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
-              <CreditCard size={18} className="text-[var(--primary)]" aria-hidden="true" />
-              Bill Summary
+        <div id="billing-summary" className="billing-summary min-w-0 space-y-4">
+          <Card padding="p-4 sm:p-5" className="space-y-4">
+            <h2 className="billing-step"><span>3</span> Review and save
             </h2>
 
             <div className="space-y-2 rounded-xl bg-[var(--bg-subtle)] p-4 text-sm">
@@ -844,11 +857,11 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
               size="lg"
               icon={CheckCircle2}
               shortcut="F9"
-              disabled={saving || cartItems.length === 0}
+              disabled={saving || !selectedCustomerId || cartItems.length === 0}
               onClick={handleSaveInvoice}
               className="w-full"
             >
-              {saving ? 'Saving Invoice…' : 'Save Invoice'}
+              {saving ? 'Saving invoice...' : 'Save invoice & open PDF'}
             </Button>
           </Card>
         </div>
@@ -911,8 +924,10 @@ export default function FastBillingTerminal({ onBack, onSaved }) {
 
       {printedInvoice && (
         <InvoicePrintModal
+          key={printedInvoice._id}
           invoice={printedInvoice}
           isOpen={isPrintModalOpen}
+          justSaved
           onClose={() => setIsPrintModalOpen(false)}
         />
       )}

@@ -20,6 +20,8 @@ import Returns from '../components/Returns';
 import Operations from '../components/Operations';
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { navigateWorkspace } from '../useWorkspaceLocation.js';
+import { workspacePaths } from '../workspaceRoutes.js';
 import {
   Building2,
   TrendingUp,
@@ -52,7 +54,7 @@ const navGroups = [
     items: [
       { key: 'billing', label: 'New Invoice', shortcut: 'F2', icon: Receipt },
       { key: 'payments', label: 'Receive Payment', shortcut: 'F4', icon: Wallet },
-      { key: 'purchases', label: 'New Purchase', shortcut: 'F3', icon: ShoppingBag },
+      { key: 'purchases', label: 'Receive stock', shortcut: 'F3', icon: ShoppingBag },
       { key: 'sales', label: 'Sales & Invoices', icon: FileText },
       { key: 'returns', label: 'Returns & Claims', icon: RotateCcw },
       { key: 'statements', label: 'Party Statements', icon: BookOpen },
@@ -106,8 +108,10 @@ const navGroups = [
   },
 ];
 
-export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState('overview');
+export default function AdminDashboard({ onShowTour, activeTab, query }) {
+  const storeId = query.get('store') || '';
+  const paymentOpen = activeTab === 'payments' || activeTab === 'supplier_payment';
+  const paymentParty = activeTab === 'supplier_payment' ? 'company' : 'customer';
   const [summary, setSummary] = useState(null);
   const [fastSlow, setFastSlow] = useState(null);
   const [agingData, setAgingData] = useState(null);
@@ -121,11 +125,8 @@ export default function AdminDashboard() {
   const [loadError, setLoadError] = useState('');
 
   // Payment Form modal
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentPending, setPaymentPending] = useState(false);
   const [paymentError, setPaymentError] = useState('');
-  const [paymentParty, setPaymentParty] = useState('customer');
-  const [initialStoreId, setInitialStoreId] = useState('');
   const [selectedPartyId, setSelectedPartyId] = useState('');
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('cash');
@@ -159,7 +160,17 @@ export default function AdminDashboard() {
   }, [activeTab]);
 
   useEffect(() => {
+    if (!paymentOpen) return;
+    setSelectedPartyId(paymentParty === 'customer' ? storeId : '');
+    setPayAmount('');
+    setPayMethod('cash');
+    setPayNotes('');
+    setPaymentError('');
+  }, [paymentOpen, paymentParty, storeId]);
+
+  useEffect(() => {
     const onKeyDown = (e) => {
+      if (e.defaultPrevented || document.querySelector('dialog[open], [aria-modal="true"]')) return;
       if (e.key === 'F2') {
         e.preventDefault();
         setActiveTab('billing');
@@ -168,17 +179,17 @@ export default function AdminDashboard() {
         setActiveTab('purchases');
       } else if (e.key === 'F4') {
         e.preventDefault();
-        if (!showPaymentModal) openPayment('customer');
+        setActiveTab('payments');
       } else if (e.key === 'F5') {
         e.preventDefault();
         setActiveTab('inventory');
-      } else if (e.key === 'Escape' && !showPaymentModal && activeTab !== 'overview') {
+      } else if (e.key === 'Escape' && activeTab !== 'overview') {
         setActiveTab('overview');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, showPaymentModal, customers]);
+  }, [activeTab]);
 
   const fetchDashboardData = async () => {
     setLoading(true);
@@ -298,7 +309,6 @@ export default function AdminDashboard() {
 
       setFormError('');
       setMsg('Payment transaction posted to ledger successfully!');
-      setShowPaymentModal(false);
       setPayAmount('');
       setPayNotes('');
       fetchDashboardData();
@@ -310,35 +320,23 @@ export default function AdminDashboard() {
   };
 
   function openPayment(party, partyId = '') {
-    setPaymentParty(party);
-    setSelectedPartyId(partyId);
-    setPayAmount('');
-    setPayMethod('cash');
-    setPayNotes('');
-    setPaymentError('');
-    setShowPaymentModal(true);
+    const path = workspacePaths[party === 'company' ? 'supplier_payment' : 'payments'];
+    navigateWorkspace(path + (partyId ? '?store=' + encodeURIComponent(partyId) : ''));
   }
 
-  const handleNavSelect = (key) => {
-    setInitialStoreId('');
-    if (key === 'payments' || key === 'supplier_payment') {
-      openPayment(key === 'supplier_payment' ? 'company' : 'customer');
-      return;
-    }
-    setActiveTab(key);
-  };
+  function setActiveTab(key) { navigateWorkspace(workspacePaths[key]); }
 
   return (
     <WorkspaceLayout
       navGroups={navGroups}
       homeItem={homeNav}
       active={activeTab}
-      onSelect={handleNavSelect}
+      onSelect={setActiveTab}
       action={activeTab !== 'billing' ? { key: 'billing', label: 'New Invoice' } : null}
     >
 
-      {['inventory', 'purchases', 'sales', 'statements'].includes(activeTab) && <Operations key={activeTab} mode={activeTab} initialStoreId={activeTab === 'sales' ? initialStoreId : ''} companies={companies} customers={customers} medicines={medicines} onSaved={fetchDashboardData} canCancel={activeTab === 'sales'} />}
-      {activeTab === 'billing' && <FastBillingTerminal onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}
+      {['inventory', 'purchases', 'sales', 'statements'].includes(activeTab) && <Operations key={activeTab} mode={activeTab} companies={companies} customers={customers} medicines={medicines} onSaved={fetchDashboardData} canCancel={activeTab === 'sales'} canManageCatalog />}
+      {activeTab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} canAddStore onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}
       {activeTab === 'warehouse' && <WarehouseDashboard />}
       {activeTab === 'expiry' && <ExpiryAlerts />}
       {activeTab === 'delivery' && <DeliveryDashboard />}
@@ -372,11 +370,11 @@ export default function AdminDashboard() {
       )}
 
       {activeTab === 'overview' && (
-        <HomeView groups={navGroups} onNavigate={handleNavSelect} summary={summary} />
+        <HomeView groups={navGroups} onNavigate={setActiveTab} onShowTour={onShowTour} summary={summary} />
       )}
 
       {activeTab === 'master_medicine' && (
-        <MedicinesWorkspace companies={companies} onChanged={fetchDashboardData} onNavigate={handleNavSelect} />
+        <MedicinesWorkspace companies={companies} onChanged={fetchDashboardData} onNavigate={setActiveTab} />
       )}
 
       {/* TAB 3: COMPANIES MASTER */}
@@ -618,7 +616,7 @@ export default function AdminDashboard() {
                         <td className="py-3 px-3">
                           <div className="flex flex-wrap gap-3">
                             <button type="button" className="text-[var(--primary)] hover:underline"
-                              onClick={() => { setInitialStoreId(c._id); setActiveTab('sales'); }}>
+                              onClick={() => navigateWorkspace(workspacePaths.billing + '?store=' + encodeURIComponent(c._id))}>
                               New invoice
                             </button>
                             <button type="button" className="text-[var(--primary)] hover:underline"
@@ -888,10 +886,8 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Payment Receipt / Voucher Modal */}
-      {showPaymentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="payment-title" className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl w-full max-w-md p-6 space-y-4 shadow-[var(--shadow-lg)]">
+      {paymentOpen && (
+        <section aria-labelledby="payment-title" className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl w-full max-w-lg p-4 sm:p-6 space-y-4 shadow-[var(--shadow-sm)]">
             <h3 id="payment-title" className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-[var(--success-text)]" /> {paymentParty === 'company' ? 'Pay supplier' : 'Receive store payment'}
             </h3>
@@ -954,7 +950,7 @@ export default function AdminDashboard() {
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowPaymentModal(false)}
+                  onClick={() => setActiveTab('overview')}
                   disabled={paymentPending}
                   className="px-4 py-2 bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-xl text-xs"
                 >
@@ -969,8 +965,7 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </section>
       )}
 
     </WorkspaceLayout>

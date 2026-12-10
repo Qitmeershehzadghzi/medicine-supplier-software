@@ -35,6 +35,18 @@ Purchase trade and cash discounts apply sequentially. Purchase stock cost includ
 
 Build the dashboard with `npm run build --prefix frontend`.
 
+The workspace opens at `/home` after sign-in. Open `/billing` to choose a store,
+add medicines by box, review the payment and save. Saving opens the invoice
+preview. **Print** supports A4 and 80 mm paper. **Send PDF** shares the A4 PDF
+through the device sharing menu when file sharing is supported. Other browsers
+download the PDF so it can be attached manually. Set up the business name,
+address, phone and drug license in Business Settings before printing or sharing.
+
+Open **Receive stock** at `/stock/receive` to choose a supplier and enter each
+medicine's batch, expiry, received boxes and cost. Save the delivery to update
+stock and the supplier ledger. Previous customer invoices are at `/invoices`.
+A static frontend host must serve `index.html` for workspace URLs on refresh.
+
 For deployment, use the checklist in [SECURITY.md](SECURITY.md). Set `FRONTEND_ORIGINS` to the exact frontend origin in production. If the app and API share a domain, configure the web server to route `/api` to Express. Otherwise, set `VITE_API_BASE_URL` to the backend HTTPS API base before building the frontend. Monitor `GET /health` for application and database status.
 
 ## Operational notes

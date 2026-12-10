@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Archive, ArrowLeft, Boxes, PackagePlus, Pencil, Pill, Plus, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import api from '../api/client';
 import { Badge, Button, Card } from '../components/ui';
@@ -177,6 +177,7 @@ function StockDetails({ medicine }) {
 }
 
 export default function MedicinesWorkspace({ companies, onChanged, onNavigate }) {
+  const detailsRef = useRef(null);
   const [view, setView] = useState('active');
   const [records, setRecords] = useState(null);
   const [query, setQuery] = useState('');
@@ -224,6 +225,9 @@ export default function MedicinesWorkspace({ companies, onChanged, onNavigate })
     setError('');
     setDetailError('');
     setNotice('');
+    if ((id || nextMode) && window.matchMedia('(max-width: 1279px)').matches) {
+      requestAnimationFrame(() => detailsRef.current?.scrollIntoView({ block: 'start' }));
+    }
   }
 
   async function save(request, success, afterSave) {
@@ -297,8 +301,8 @@ export default function MedicinesWorkspace({ companies, onChanged, onNavigate })
               {filtered.map(item => (
                 <li key={item._id}>
                   <button type="button" disabled={busy} aria-pressed={selected === item._id} onClick={() => open(item._id)}
-                    className={'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left ' + (selected === item._id ? 'bg-[var(--primary-soft)]' : 'hover:bg-[var(--bg-subtle)]')}>
-                    <span className="min-w-0"><strong className="block truncate text-sm">{item.brandName}</strong><span className="block truncate text-xs text-[var(--text-secondary)]">{item.company?.name || '—'}</span></span>
+                    className={'flex min-h-[48px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left ' + (selected === item._id ? 'bg-[var(--primary-soft)]' : 'hover:bg-[var(--bg-subtle)]')}>
+                    <span className="min-w-0"><strong className="block truncate text-sm">{[item.brandName, item.strength].filter(Boolean).join(' ')}</strong><span className="block truncate text-xs text-[var(--text-secondary)]">{item.company?.name || '-'}</span></span>
                     {view === 'active' && <Badge tone={item.totalStockBoxes > 0 ? 'ok' : 'neutral'}>{count(item.totalStockBoxes)} boxes</Badge>}
                   </button>
                 </li>
@@ -306,7 +310,8 @@ export default function MedicinesWorkspace({ companies, onChanged, onNavigate })
             </ul>
           )}
         </Card>
-        <Card className="min-w-0 space-y-4">
+        <div ref={detailsRef} className="medicine-details min-w-0">
+        <Card padding="p-4 sm:p-5" className="min-w-0 space-y-4">
           {mode === 'new' ? (
             <>
               <h2 className="text-lg font-bold">Add medicine</h2>
@@ -345,6 +350,7 @@ export default function MedicinesWorkspace({ companies, onChanged, onNavigate })
               </>
             )}
         </Card>
+        </div>
       </div>
     </section>
   );

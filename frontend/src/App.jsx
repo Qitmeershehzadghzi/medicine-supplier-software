@@ -8,29 +8,23 @@ import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
 import ShortcutsModal from './components/ShortcutsModal';
 import QuickTour from './components/QuickTour';
+import { nextWorkspacePath, screenForPath } from './workspaceRoutes.js';
+import { navigateWorkspace, useWorkspaceLocation } from './useWorkspaceLocation.js';
 
-const TOUR_KEY = 'pharmadistro_tour_seen';
+function Redirect({ to }) {
+  useEffect(() => { navigateWorkspace(to, { replace: true }); }, [to]);
+  return null;
+}
 
 function Workspace() {
   const { user, loading } = useAuth();
+  const location = new URL(useWorkspaceLocation(), window.location.origin);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
   useEffect(() => {
-    if (user && user.workspaceRole === 'owner') {
-      try {
-        if (!localStorage.getItem(TOUR_KEY)) {
-          setShowTour(true);
-        }
-      } catch {
-        // ignore
-      }
-    }
-  }, [user]);
-
-  useEffect(() => {
     const onKeyDown = (e) => {
-      if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      if (e.key === '?' && !document.querySelector('dialog[open], [aria-modal="true"]') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
         e.preventDefault();
         setShowShortcuts((v) => !v);
       }
@@ -38,15 +32,6 @@ function Workspace() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-
-  const finishTour = () => {
-    setShowTour(false);
-    try {
-      localStorage.setItem(TOUR_KEY, '1');
-    } catch {
-      // ignore
-    }
-  };
 
   if (loading) {
     return (
@@ -63,8 +48,17 @@ function Workspace() {
   }
 
   if (!user) {
-    return <AdminLogin />;
+    if (location.pathname === '/login') return <AdminLogin />;
+    const next = location.pathname === '/' ? '' : '?next=' + encodeURIComponent(location.pathname + location.search);
+    return <Redirect to={'/login' + next} />;
   }
+
+  if (location.pathname === '/login') {
+    const next = new URLSearchParams(location.search).get('next');
+    return <Redirect to={nextWorkspacePath(next, user.workspaceRole)} />;
+  }
+  const screen = screenForPath(location.pathname, user.workspaceRole);
+  if (!screen) return <Redirect to="/home" />;
 
   return (
     <BusinessProfileProvider>
@@ -72,13 +66,13 @@ function Workspace() {
         <AdminNavbar onShowShortcuts={() => setShowShortcuts(true)} />
         <main>
           {user.workspaceRole === 'owner' ? (
-            <AdminDashboard />
+            <AdminDashboard activeTab={screen} query={location.searchParams} onShowTour={() => setShowTour(true)} />
           ) : (
-            <StaffWorkspace role={user.workspaceRole} />
+            <StaffWorkspace role={user.workspaceRole} tab={screen} query={location.searchParams} />
           )}
         </main>
         <ShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
-        <QuickTour isOpen={showTour} onFinish={finishTour} />
+        {showTour && <QuickTour isOpen onFinish={() => setShowTour(false)} />}
       </div>
     </BusinessProfileProvider>
   );

@@ -134,8 +134,9 @@ export const SearchSelect = React.forwardRef(function SearchSelect(
           type="text"
           role="combobox"
           aria-expanded={open}
-          aria-controls={listId}
+          aria-controls={open ? listId : undefined}
           aria-autocomplete="list"
+          aria-activedescendant={open && filteredItems[activeIndex] ? listId + '-' + activeIndex : undefined}
           disabled={disabled}
           value={displayValue}
           placeholder={placeholder}
@@ -148,7 +149,7 @@ export const SearchSelect = React.forwardRef(function SearchSelect(
             if (!open) setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          className="w-full min-w-0 bg-transparent py-2 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+          className="w-full min-w-0 bg-transparent py-2 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
         />
         {(query || (selectedItem && clearOnSelect)) ? (
           <button
@@ -187,13 +188,13 @@ export const SearchSelect = React.forwardRef(function SearchSelect(
                   key={item.id}
                   type="button"
                   role="option"
+                  id={listId + '-' + idx}
+                  tabIndex={-1}
                   aria-selected={item.id === value}
                   onMouseEnter={() => setActiveIndex(idx)}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    selectItem(item);
-                  }}
-                  className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => selectItem(item)}
+                  className={`flex w-full min-h-[44px] items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer ${
                     isActive
                       ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
                       : 'hover:bg-[var(--bg-subtle)] text-[var(--text-primary)]'
@@ -207,7 +208,7 @@ export const SearchSelect = React.forwardRef(function SearchSelect(
                       <div className="flex items-center gap-2">
                         <span className="truncate text-sm font-semibold">{item.label}</span>
                         {isRecent && (
-                          <span className="rounded bg-[var(--primary-soft)] px-1.5 py-0.2 text-[10px] font-bold uppercase text-[var(--primary-soft-text)]">
+                          <span className="hidden sm:inline rounded bg-[var(--primary-soft)] px-1.5 py-0.2 text-[10px] font-bold uppercase text-[var(--primary-soft-text)]">
                             Recent
                           </span>
                         )}
