@@ -14,7 +14,7 @@ const VARIANTS = {
 };
 
 const SIZES = {
-  sm: 'min-h-[38px] px-3 py-1.5 text-sm',
+  sm: 'min-h-[44px] px-3 py-1.5 text-sm',
   md: 'min-h-[44px] px-4 py-2 text-[15px]',
   lg: 'min-h-[52px] px-5 py-3 text-base',
 };

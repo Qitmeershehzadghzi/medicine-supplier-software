@@ -1,4 +1,5 @@
 import HomeView from './HomeView';
+import MedicinesWorkspace from './MedicinesWorkspace';
 import WorkspaceLayout from '../components/WorkspaceLayout';
 import {
   LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList,
@@ -14,10 +15,14 @@ import FastBillingTerminal from './FastBillingTerminal';
 import WarehouseDashboard from './WarehouseDashboard';
 import DeliveryDashboard from './DeliveryDashboard';
 import ProfitReport from '../components/ProfitReport';
+import MonthlyActivity from '../components/MonthlyActivity';
 import Returns from '../components/Returns';
 import Operations from '../components/Operations';
+import StockOverview from '../components/StockOverview';
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { navigateWorkspace } from '../useWorkspaceLocation.js';
+import { workspacePaths } from '../workspaceRoutes.js';
 import {
   Building2,
   TrendingUp,
@@ -40,7 +45,7 @@ import {
   Truck
 } from 'lucide-react';
 
-const homeNav = { key: 'overview', label: 'Home Overview', icon: LayoutDashboard };
+const homeNav = { key: 'overview', label: 'Home', icon: LayoutDashboard };
 
 const navGroups = [
   {
@@ -50,7 +55,7 @@ const navGroups = [
     items: [
       { key: 'billing', label: 'New Invoice', shortcut: 'F2', icon: Receipt },
       { key: 'payments', label: 'Receive Payment', shortcut: 'F4', icon: Wallet },
-      { key: 'purchases', label: 'New Purchase', shortcut: 'F3', icon: ShoppingBag },
+      { key: 'purchases', label: 'Receive stock', shortcut: 'F3', icon: ShoppingBag },
       { key: 'sales', label: 'Sales & Invoices', icon: FileText },
       { key: 'returns', label: 'Returns & Claims', icon: RotateCcw },
       { key: 'statements', label: 'Party Statements', icon: BookOpen },
@@ -61,7 +66,7 @@ const navGroups = [
     label: 'Stock & Dispatch',
     icon: Boxes,
     items: [
-      { key: 'inventory', label: 'Stock Search', shortcut: 'F5', icon: Search },
+      { key: 'inventory', label: 'Company Stock', shortcut: 'F5', icon: Search },
       { key: 'expiry', label: 'Expiry & Alerts', icon: Clock },
       { key: 'warehouse', label: 'Warehouse', icon: Warehouse },
       { key: 'delivery', label: 'Delivery Sheets', icon: Truck },
@@ -85,7 +90,9 @@ const navGroups = [
     items: [
       { key: 'aging', label: 'Credit Aging', icon: CreditCard },
       { key: 'expenses', label: 'Expenses', icon: DollarSign },
+      { key: 'supplier_payment', label: 'Pay Supplier', icon: CreditCard },
       { key: 'profit', label: 'Profit Reports', icon: TrendingUp },
+      { key: 'monthly_activity', label: 'Monthly Money Report', icon: FileText },
     ],
   },
   {
@@ -102,25 +109,25 @@ const navGroups = [
   },
 ];
 
-export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState('overview');
+export default function AdminDashboard({ onShowTour, activeTab, query }) {
+  const storeId = query.get('store') || '';
+  const paymentOpen = activeTab === 'payments' || activeTab === 'supplier_payment';
+  const paymentParty = activeTab === 'supplier_payment' ? 'company' : 'customer';
   const [summary, setSummary] = useState(null);
-  const [dailySales, setDailySales] = useState(null);
   const [fastSlow, setFastSlow] = useState(null);
   const [agingData, setAgingData] = useState(null);
   const [companies, setCompanies] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [expenses, setExpenses] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
 
   // Payment Form modal
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentPending, setPaymentPending] = useState(false);
-  const [initialStoreId, setInitialStoreId] = useState('');
+  const [paymentError, setPaymentError] = useState('');
   const [selectedPartyId, setSelectedPartyId] = useState('');
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('cash');
@@ -143,19 +150,6 @@ export default function AdminDashboard() {
   const [storeCreditLimit, setStoreCreditLimit] = useState(50000);
   const [storeCreditDays, setStoreCreditDays] = useState(15);
 
-  // New Medicine form
-  const [medBrand, setMedBrand] = useState('');
-  const [medGeneric, setMedGeneric] = useState('');
-  const [medCategory, setMedCategory] = useState('Tablets');
-  const [medCompanyId, setMedCompanyId] = useState('');
-  const [medBoxesPerCarton, setMedBoxesPerCarton] = useState(20);
-  const [medCostBox, setMedCostBox] = useState('');
-  const [medTpBox, setMedTpBox] = useState('');
-  const [medMrpBox, setMedMrpBox] = useState('');
-  const [medDiscount, setMedDiscount] = useState(10);
-  const [medReorder, setMedReorder] = useState(30);
-  const [medRack, setMedRack] = useState('Rack A-1');
-
   // New Expense form
   const [expTitle, setExpTitle] = useState('');
   const [expCategory, setExpCategory] = useState('petrol_fuel');
@@ -167,7 +161,17 @@ export default function AdminDashboard() {
   }, [activeTab]);
 
   useEffect(() => {
+    if (!paymentOpen) return;
+    setSelectedPartyId(paymentParty === 'customer' ? storeId : '');
+    setPayAmount('');
+    setPayMethod('cash');
+    setPayNotes('');
+    setPaymentError('');
+  }, [paymentOpen, paymentParty, storeId]);
+
+  useEffect(() => {
     const onKeyDown = (e) => {
+      if (e.defaultPrevented || document.querySelector('dialog[open], [aria-modal="true"]')) return;
       if (e.key === 'F2') {
         e.preventDefault();
         setActiveTab('billing');
@@ -176,26 +180,24 @@ export default function AdminDashboard() {
         setActiveTab('purchases');
       } else if (e.key === 'F4') {
         e.preventDefault();
-        setSelectedPartyId((prev) => prev || customers[0]?._id || '');
-        setShowPaymentModal(true);
+        setActiveTab('payments');
       } else if (e.key === 'F5') {
         e.preventDefault();
         setActiveTab('inventory');
-      } else if (e.key === 'Escape' && !showPaymentModal && activeTab !== 'overview') {
+      } else if (e.key === 'Escape' && activeTab !== 'overview') {
         setActiveTab('overview');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, showPaymentModal, customers]);
+  }, [activeTab]);
 
   const fetchDashboardData = async () => {
     setLoading(true);
     setLoadError('');
     try {
-      const [sumRes, salesRes, fsRes, ageRes, compRes, custRes, medRes, expRes] = await Promise.all([
+      const [sumRes, fsRes, ageRes, compRes, custRes, medRes, expRes] = await Promise.all([
         api.get('/reports/dashboard-summary'),
-        api.get('/reports/daily-sales'),
         api.get('/reports/fast-slow-moving'),
         api.get('/ledgers/aging'),
         api.get('/companies'),
@@ -205,7 +207,6 @@ export default function AdminDashboard() {
       ]);
 
       if (sumRes.data.success) setSummary(sumRes.data.data);
-      if (salesRes.data.success) setDailySales(salesRes.data.data);
       if (fsRes.data.success) setFastSlow(fsRes.data.data);
       if (ageRes.data.success) setAgingData(ageRes.data.data);
       if (compRes.data.success) setCompanies(compRes.data.data);
@@ -272,46 +273,6 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleCreateMedicine = async (e) => {
-    e.preventDefault();
-    if (!medCompanyId) {
-      setFormError('Select a pharma company before saving the medicine.');
-      return;
-    }
-    try {
-      const res = await api.post('/medicines', {
-        brandName: medBrand,
-        genericFormula: medGeneric,
-        category: medCategory,
-        company: medCompanyId,
-        packaging: {
-          boxesPerCarton: Number(medBoxesPerCarton) || 20,
-          unitLabel: medCategory
-        },
-        pricing: {
-          costPerBox: Number(medCostBox) || 0,
-          tpPerBox: Number(medTpBox) || 0,
-          mrpPerBox: Number(medMrpBox) || 0,
-          defaultTradeDiscount: Number(medDiscount) || 0
-        },
-        reorderLevelBoxes: Number(medReorder) || 20,
-        storageLocation: medRack
-      });
-      if (res.data.success) {
-        setFormError('');
-        setMsg(`Medicine "${medBrand}" added successfully!`);
-        setMedBrand('');
-        setMedGeneric('');
-        setMedCostBox('');
-        setMedTpBox('');
-        setMedMrpBox('');
-        fetchDashboardData();
-      }
-    } catch (err) {
-      setFormError(err.response?.data?.message || 'Failed to add medicine.');
-    }
-  };
-
   const handleCreateExpense = async (e) => {
     e.preventDefault();
     try {
@@ -338,9 +299,10 @@ export default function AdminDashboard() {
     e.preventDefault();
     if (paymentPending) return;
     setPaymentPending(true);
+    setPaymentError('');
     try {
-      await api.post('/ledgers/customer-payment', {
-        customerId: selectedPartyId,
+      await api.post('/ledgers/' + paymentParty + '-payment', {
+        [paymentParty + 'Id']: selectedPartyId,
         amount: Number(payAmount),
         paymentMethod: payMethod,
         description: payNotes
@@ -348,36 +310,38 @@ export default function AdminDashboard() {
 
       setFormError('');
       setMsg('Payment transaction posted to ledger successfully!');
-      setShowPaymentModal(false);
       setPayAmount('');
       setPayNotes('');
       fetchDashboardData();
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Failed to record payment.');
+      setPaymentError(err.response?.data?.message || 'Failed to record payment.');
+    } finally {
+      setPaymentPending(false);
     }
   };
 
-  const handleNavSelect = (key) => {
-    setInitialStoreId('');
-    if (key === 'payments') {
-      setSelectedPartyId((prev) => prev || customers[0]?._id || '');
-      setShowPaymentModal(true);
-      return;
-    }
-    setActiveTab(key);
-  };
+  function openPayment(party, partyId = '') {
+    const path = workspacePaths[party === 'company' ? 'supplier_payment' : 'payments'];
+    navigateWorkspace(path + (partyId ? '?store=' + encodeURIComponent(partyId) : ''));
+  }
+
+  function setActiveTab(key) { navigateWorkspace(workspacePaths[key]); }
 
   return (
     <WorkspaceLayout
       navGroups={navGroups}
       homeItem={homeNav}
       active={activeTab}
-      onSelect={handleNavSelect}
+      onSelect={setActiveTab}
       action={activeTab !== 'billing' ? { key: 'billing', label: 'New Invoice' } : null}
     >
 
-      {['inventory', 'purchases', 'sales', 'statements'].includes(activeTab) && <Operations key={activeTab} mode={activeTab} initialStoreId={activeTab === 'sales' ? initialStoreId : ''} companies={companies} customers={customers} medicines={medicines} onSaved={fetchDashboardData} canCancel={activeTab === 'sales'} />}
-      {activeTab === 'billing' && <FastBillingTerminal onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}
+      {activeTab === 'inventory' && query.get('view') !== 'batches' && <StockOverview />}
+      {(['purchases', 'sales', 'statements'].includes(activeTab) || (activeTab === 'inventory' && query.get('view') === 'batches')) &&
+        <Operations key={activeTab} mode={activeTab} companies={companies} customers={customers} medicines={medicines}
+          initialMedicineId={query.get('medicine') || ''} catalogLoading={loading} onSaved={fetchDashboardData}
+          canCancel={activeTab === 'sales'} canManageCatalog />}
+      {activeTab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} canAddStore onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}
       {activeTab === 'warehouse' && <WarehouseDashboard />}
       {activeTab === 'expiry' && <ExpiryAlerts />}
       {activeTab === 'delivery' && <DeliveryDashboard />}
@@ -385,6 +349,7 @@ export default function AdminDashboard() {
       {activeTab === 'profit' && <ProfitReport />}
 
       {activeTab === 'backups' && <Backups />}
+      {activeTab === 'monthly_activity' && <MonthlyActivity />}
       {activeTab === 'audit' && <AuditLog />}
       {activeTab === 'users' && <StaffAccounts />}
       {activeTab === 'settings' && <BusinessSettings />}
@@ -410,209 +375,11 @@ export default function AdminDashboard() {
       )}
 
       {activeTab === 'overview' && (
-        <HomeView
-          summary={summary}
-          dailySales={dailySales}
-          medicines={medicines}
-          loading={loading}
-          onNavigate={handleNavSelect}
-          onOpenPayment={() => {
-            setSelectedPartyId((prev) => prev || customers[0]?._id || '');
-            setShowPaymentModal(true);
-          }}
-        />
+        <HomeView groups={navGroups} onNavigate={setActiveTab} onShowTour={onShowTour} summary={summary} />
       )}
 
-      {/* TAB 2: MEDICINES MASTER */}
       {activeTab === 'master_medicine' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)] flex items-center gap-1.5">
-              <Plus className="w-4 h-4" /> Add New Medicine / Product
-            </h3>
-            <form onSubmit={handleCreateMedicine} className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Brand Name</label>
-                <input
-                  type="text"
-                  required
-                  value={medBrand}
-                  onChange={(e) => setMedBrand(e.target.value)}
-                  placeholder="e.g. Panadol 500mg, Augmentin 625mg"
-                  className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Generic Formula</label>
-                <input
-                  type="text"
-                  required
-                  value={medGeneric}
-                  onChange={(e) => setMedGeneric(e.target.value)}
-                  placeholder="e.g. Paracetamol 500mg"
-                  className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Category</label>
-                  <select
-                    value={medCategory}
-                    onChange={(e) => setMedCategory(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                  >
-                    <option value="Tablets">Tablets</option>
-                    <option value="Capsules">Capsules</option>
-                    <option value="Syrups & Suspensions">Syrups & Suspensions</option>
-                    <option value="Injections">Injections</option>
-                    <option value="Drops">Drops</option>
-                    <option value="Ointments & Creams">Ointments & Creams</option>
-                    <option value="Inhalers & Sprays">Inhalers & Sprays</option>
-                    <option value="Sachets">Sachets</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Manufacturer</label>
-                  <select
-                    required
-                    value={medCompanyId}
-                    onChange={(e) => setMedCompanyId(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                  >
-                    <option value="">-- Choose Company --</option>
-                    {companies.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Cost / Box (Rs)</label>
-                  <input
-                    type="number"
-                    required
-                    value={medCostBox}
-                    onChange={(e) => setMedCostBox(e.target.value)}
-                    placeholder="88"
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--success-text)] uppercase mb-1">TP / Box (Rs)</label>
-                  <input
-                    type="number"
-                    required
-                    value={medTpBox}
-                    onChange={(e) => setMedTpBox(e.target.value)}
-                    placeholder="110"
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-xs font-mono text-[var(--success-text)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">MRP / Box (Rs)</label>
-                  <input
-                    type="number"
-                    value={medMrpBox}
-                    onChange={(e) => setMedMrpBox(e.target.value)}
-                    placeholder="150"
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Boxes/Carton</label>
-                  <input
-                    type="number"
-                    value={medBoxesPerCarton}
-                    onChange={(e) => setMedBoxesPerCarton(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Trade Disc %</label>
-                  <input
-                    type="number"
-                    value={medDiscount}
-                    onChange={(e) => setMedDiscount(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Reorder Box</label>
-                  <input
-                    type="number"
-                    value={medReorder}
-                    onChange={(e) => setMedReorder(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Warehouse Rack / Shelf</label>
-                <input
-                  type="text"
-                  value={medRack}
-                  onChange={(e) => setMedRack(e.target.value)}
-                  placeholder="e.g. Rack A-1"
-                  className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 bg-[var(--btn-primary)] hover:bg-[var(--btn-primary-hover)] text-white font-bold rounded-xl text-xs shadow-lg shadow-[var(--shadow-md)]"
-              >
-                Register Medicine Master
-              </button>
-            </form>
-          </div>
-
-          <div className="lg:col-span-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-              Registered Products / Medicines ({medicines.length})
-            </h3>
-            {medicines.length === 0 ? (
-              <div className="text-center py-10 text-[var(--text-muted)] text-xs">
-                No medicines registered yet. Use the form on the left to add your first medicine.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead>
-                    <tr className="text-[var(--text-secondary)] border-b border-[var(--border)] font-semibold">
-                      <th className="py-2.5 px-3">Brand Name</th>
-                      <th className="py-2.5 px-3">Generic Formula</th>
-                      <th className="py-2.5 px-3">Company</th>
-                      <th className="py-2.5 px-3 text-right">Cost / Box</th>
-                      <th className="py-2.5 px-3 text-right">TP / Box</th>
-                      <th className="py-2.5 px-3 text-right">MRP</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)] font-mono">
-                    {medicines.map((m) => (
-                      <tr key={m._id} className="hover:bg-[var(--bg-hover)] font-sans">
-                        <td className="py-3 px-3 font-semibold text-[var(--text-primary)]">
-                          {m.brandName}
-                          <span className="block text-[11px] text-[var(--text-muted)] font-mono">{m.category} • 1 Ctn = {m.packaging?.boxesPerCarton || 20} Boxes</span>
-                        </td>
-                        <td className="py-3 px-3 text-[var(--text-secondary)] text-xs">{m.genericFormula}</td>
-                        <td className="py-3 px-3 text-[var(--primary)] text-xs">{m.company?.name || '-'}</td>
-                        <td className="py-3 px-3 text-right font-mono text-[var(--text-secondary)]">Rs. {m.pricing?.costPerBox}</td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-[var(--success-text)]">Rs. {m.pricing?.tpPerBox}</td>
-                        <td className="py-3 px-3 text-right font-mono text-[var(--text-primary)]">Rs. {m.pricing?.mrpPerBox}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
+        <MedicinesWorkspace companies={companies} onChanged={fetchDashboardData} onNavigate={setActiveTab} />
       )}
 
       {/* TAB 3: COMPANIES MASTER */}
@@ -854,11 +621,11 @@ export default function AdminDashboard() {
                         <td className="py-3 px-3">
                           <div className="flex flex-wrap gap-3">
                             <button type="button" className="text-[var(--primary)] hover:underline"
-                              onClick={() => { setInitialStoreId(c._id); setActiveTab('sales'); }}>
+                              onClick={() => navigateWorkspace(workspacePaths.billing + '?store=' + encodeURIComponent(c._id))}>
                               New invoice
                             </button>
                             <button type="button" className="text-[var(--primary)] hover:underline"
-                              onClick={() => { setSelectedPartyId(c._id); setShowPaymentModal(true); }}>
+                              onClick={() => openPayment('customer', c._id)}>
                               Receive payment
                             </button>
                           </div>
@@ -909,10 +676,7 @@ export default function AdminDashboard() {
                 Customer Recovery Aging List
               </h3>
               <button
-                onClick={() => {
-                  setSelectedPartyId('');
-                  setShowPaymentModal(true);
-                }}
+                onClick={() => openPayment('customer')}
                 className="px-3 py-1.5 bg-[var(--btn-primary)] hover:bg-[var(--btn-primary-hover)] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md"
               >
                 <Plus className="w-3.5 h-3.5" /> Record Payment Receipt
@@ -1127,25 +891,26 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Payment Receipt / Voucher Modal */}
-      {showPaymentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl w-full max-w-md p-6 space-y-4 shadow-[var(--shadow-lg)]">
-            <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-[var(--success-text)]" /> Receive Customer Payment (Khata)
+      {paymentOpen && (
+        <section aria-labelledby="payment-title" className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl w-full max-w-lg p-4 sm:p-6 space-y-4 shadow-[var(--shadow-sm)]">
+            <h3 id="payment-title" className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-[var(--success-text)]" /> {paymentParty === 'company' ? 'Pay supplier' : 'Receive store payment'}
             </h3>
 
             <form onSubmit={handleRecordPayment} className="space-y-3">
+              {paymentError && <p role="alert" className="text-sm text-[var(--danger-text)]">{paymentError}</p>}
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Select Medical Store</label>
+                <label htmlFor="payment-party" className="block text-sm font-bold text-[var(--text-secondary)] mb-1">{paymentParty === 'company' ? 'Company' : 'Medical store'}</label>
                 <select
+                  id="payment-party"
+                  autoFocus
                   required
                   value={selectedPartyId}
                   onChange={(e) => setSelectedPartyId(e.target.value)}
                   className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-sm text-[var(--text-primary)]"
                 >
-                  <option value="">-- Choose Store --</option>
-                  {customers.map(c => <option key={c._id} value={c._id}>{c.storeName} (Bal: Rs. {c.currentBalance?.toLocaleString()})</option>)}
+                  <option value="">Select a {paymentParty === 'company' ? 'company' : 'store'}</option>
+                  {(paymentParty === 'company' ? companies : customers).map(c => <option key={c._id} value={c._id}>{c.storeName || c.name} (Rs {c.currentBalance?.toLocaleString()})</option>)}
                 </select>
               </div>
 
@@ -1170,7 +935,7 @@ export default function AdminDashboard() {
                   onChange={(e) => setPayMethod(e.target.value)}
                   className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-xl px-3 py-2 text-sm text-[var(--text-primary)]"
                 >
-                  <option value="cash">Cash Collection</option>
+                  <option value="cash">Cash</option>
                   <option value="cheque">Cheque</option>
                   <option value="bank_transfer">Online Bank Transfer</option>
                 </select>
@@ -1190,7 +955,7 @@ export default function AdminDashboard() {
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowPaymentModal(false)}
+                  onClick={() => setActiveTab('overview')}
                   disabled={paymentPending}
                   className="px-4 py-2 bg-[var(--bg-subtle)] text-[var(--text-primary)] rounded-xl text-xs"
                 >
@@ -1205,8 +970,7 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </section>
       )}
 
     </WorkspaceLayout>

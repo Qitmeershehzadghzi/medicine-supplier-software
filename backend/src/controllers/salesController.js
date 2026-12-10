@@ -44,7 +44,7 @@ export const getSalesBills = async (req, res, next) => {
       .populate('customer', 'storeName ownerName phone address routeArea drugLicenseNo creditLimit currentBalance')
       .populate('biller', 'name username')
       .populate('deliveryBoy', 'name phone')
-      .populate('items.medicine', 'brandName genericFormula packaging')
+      .populate('items.medicine', 'brandName genericFormula strength packaging')
       .sort({ invoiceDate: -1 });
 
     res.json({ success: true, data: bills.map(bill => invoiceResponse(bill, req.user.workspaceRole)) });
@@ -165,6 +165,8 @@ export const createSalesBill = async (req, res, next) => {
 
           processedItems.push({
             medicine: medicine._id,
+            medicineName: medicine.brandName,
+            medicineStrength: medicine.strength,
             batchStock: alloc.batchStockId,
             batchNumber: alloc.batchNumber,
             expiryDate: alloc.expiryDate,

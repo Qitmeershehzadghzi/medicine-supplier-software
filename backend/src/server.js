@@ -4,9 +4,11 @@ import { backendEnvPath } from './config/envPath.js';
 import { loginConfigMessage } from './config/loginConfig.js';
 import cors from 'cors';
 import morgan from 'morgan';
+import mongoose from 'mongoose';
 import { connectDB } from './config/db.js';
 import { initRedis } from './services/cacheService.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
+import { limitRequests, requestSecurity, restrictOrigins, validateRequestKeys } from './middleware/requestSecurity.js';
 
 import { startDailyBackups } from './services/backupService.js';
 import auditRoutes from './routes/auditRoutes.js';
@@ -29,6 +31,10 @@ import reportRoutes from './routes/reportRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 
 const environment = dotenv.config({ path: backendEnvPath, quiet: true });
+const production = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+if (production && (loginConfigMessage() || (process.env.OWNER_PASSWORD || '').length < 12)) {
+  throw new Error('Production requires a configured owner, OWNER_PASSWORD (12+ characters) and JWT_SECRET (32+ characters).');
+}
 if (environment.error?.code === 'ENOENT' && !process.env.OWNER_EMAIL) {
   console.warn('[Config] backend/.env was not found. Set the workspace owner credentials before signing in.');
 }
@@ -41,10 +47,10 @@ if ((process.env.JWT_SECRET || '').length < 32) {
 
 // ── Process-level crash guards: the server never dies silently ─────────────
 process.on('unhandledRejection', (reason) => {
-  console.error('[Process] Unhandled Rejection:', reason);
+  console.error('[Process] Unhandled rejection:', reason?.name || 'Error');
 });
 process.on('uncaughtException', (err) => {
-  console.error('[Process] Uncaught Exception:', err);
+  console.error('[Process] Uncaught exception:', err?.name || 'Error');
   if (!process.env.VERCEL) {
     process.exit(1);
   }
@@ -53,16 +59,19 @@ process.on('uncaughtException', (err) => {
 const app = express();
 
 // ── Middlewares ─────────────────────────────────────────────────────────────
-app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.set('query parser', 'simple');
+const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
+if (Number.isSafeInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', proxyHops);
 
-// Flexible CORS: Allow localhost ports & all Vercel deployed frontends
-app.use(cors({
-  origin: true,
-  credentials: true
-}));
-
-app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(requestSecurity(production));
+app.use(restrictOrigins(process.env.FRONTEND_ORIGINS, production));
+app.use(cors({ origin: true, allowedHeaders: ['Content-Type', 'Authorization'], exposedHeaders: ['X-Request-Id'] }));
+app.use('/api', limitRequests({ max: 450, windowMs: 60_000 }));
+app.post('/api/auth/login', limitRequests({ max: 10, windowMs: 60_000 }));
+app.use(express.json({ limit: '2mb', inflate: false }));
+app.use(express.urlencoded({ extended: false, limit: '32kb', parameterLimit: 100, inflate: false }));
+app.use(validateRequestKeys);
 if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
   app.use(morgan('dev'));
 }
@@ -78,7 +87,7 @@ app.use(async (req, res, next) => {
   try {
     await connectDB();
   } catch (err) {
-    console.error('[DB Middleware Error]:', err.message);
+    console.error('[DB] Connection unavailable', req.id, err.name);
     return res.status(503).json({ success: false, message: 'The backend could not connect to MongoDB. Check the configured database connection and try again.' });
   }
   return next();
@@ -102,14 +111,13 @@ app.get('/', (req, res) => {
   });
 });
 
-app.get('/api/health', (req, res) => {
-  res.json({
-    success: true,
-    status: 'online',
-    system: 'Medicine Supplier & Pharma Distribution System',
-    database: 'medicine_supplier',
-    timestamp: new Date().toISOString()
-  });
+app.get(['/api/health', '/health'], async (req, res) => {
+  try {
+    await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 2000 });
+    res.json({ success: true, status: 'online', database: 'online' });
+  } catch {
+    res.status(503).json({ success: false, status: 'degraded', database: 'unavailable' });
+  }
 });
 
 // ── API Routes ──────────────────────────────────────────────────────────────
@@ -160,8 +168,15 @@ if (!process.env.VERCEL) {
 
   const shutdown = (signal) => {
     console.log(`\n[Process] ${signal} received. Closing server gracefully...`);
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 5000).unref();
+    server.close(async () => {
+      try {
+        await mongoose.disconnect();
+        process.exit(0);
+      } catch {
+        process.exit(1);
+      }
+    });
+    setTimeout(() => process.exit(1), 15_000).unref();
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));

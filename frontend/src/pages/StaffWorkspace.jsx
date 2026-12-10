@@ -1,9 +1,13 @@
 import WorkspaceLayout from '../components/WorkspaceLayout';
-import { Receipt, FileText, ShoppingBag, CreditCard } from 'lucide-react';
+import { ArrowRight, LayoutDashboard, Receipt, FileText, ShoppingBag, CreditCard } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Operations from '../components/Operations';
 import FastBillingTerminal from './FastBillingTerminal';
 import api from '../api/client';
+import { navigateWorkspace } from '../useWorkspaceLocation.js';
+import { workspacePaths } from '../workspaceRoutes.js';
+
+const home = { key: 'overview', label: 'Home', icon: LayoutDashboard };
 
 function Collections() {
   const [records, setRecords] = useState(null);
@@ -67,9 +71,9 @@ function Payments({ customers, companies, onSaved }) {
   </form>;
 }
 
-export default function StaffWorkspace({ role }) {
+export default function StaffWorkspace({ role, tab, query }) {
   const salesman = role === 'salesman';
-  const [tab, setTab] = useState(salesman ? 'sales' : 'billing');
+  const storeId = query.get('store') || '';
   const [catalog, setCatalog] = useState({ customers: [], companies: [], medicines: [] });
   const [error, setError] = useState('');
 
@@ -91,12 +95,23 @@ export default function StaffWorkspace({ role }) {
     : [
         { key: 'billing', label: 'New Invoice', shortcut: 'F2', icon: Receipt },
         { key: 'sales', label: 'Sales & Invoices', icon: FileText },
-        { key: 'purchases', label: 'New Purchase', shortcut: 'F3', icon: ShoppingBag },
+        { key: 'purchases', label: 'Receive stock', shortcut: 'F3', icon: ShoppingBag },
         { key: 'payments', label: 'Receive Payment', shortcut: 'F4', icon: CreditCard },
       ];
-  return <WorkspaceLayout primaryNav={sections} active={tab} onSelect={setTab}>
+  const select = key => navigateWorkspace(workspacePaths[key]);
+  return <WorkspaceLayout primaryNav={sections} active={tab} onSelect={select} homeItem={home}>
     {error && <p role="alert">{error}</p>}
-    {tab === 'billing' && <FastBillingTerminal />}
+    {tab === 'overview' && <section className="space-y-4">
+      <h1 className="text-3xl font-extrabold tracking-tight">Your workspace</h1>
+      <div className="home-task-grid">{sections.map(({ key, label, icon: Icon }) => (
+        <button key={key} type="button" className="home-task" onClick={() => select(key)}>
+          <span className="task-icon task-icon--mint"><Icon size={22} aria-hidden="true" /></span>
+          <span className="home-task-copy"><strong>{label}</strong></span>
+          <ArrowRight size={17} aria-hidden="true" />
+        </button>
+      ))}</div>
+    </section>}
+    {tab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} />}
     {['sales', 'purchases'].includes(tab) && <Operations key={tab} mode={tab} {...catalog} onSaved={loadCatalog} readOnly={salesman} />}
     {tab === 'payments' && <Payments {...catalog} onSaved={loadCatalog} />}
     {tab === 'collections' && <Collections />}

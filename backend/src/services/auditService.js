@@ -18,7 +18,7 @@ export async function updateAudited(model, id, values, actor, entity) {
   return withTransaction(async session => {
     const previous = await withSession(model.findById(id).lean(), session);
     if (!previous) return null;
-    const record = await model.findByIdAndUpdate(id, { $set: values }, { new: true, runValidators: true, session });
+    const record = await model.findByIdAndUpdate(id, { $set: values }, { returnDocument: 'after', runValidators: true, session });
     const after = record.toObject();
     const action = entity === 'medicine' && !isDeepStrictEqual(previous.pricing, after.pricing) ? 'rates changed' : 'edited';
     await recordAudit({ actor, entity, action, entityId: id, before: previous, after }, session);

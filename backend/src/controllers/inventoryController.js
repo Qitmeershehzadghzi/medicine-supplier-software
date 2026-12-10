@@ -5,6 +5,45 @@ import BatchStock from '../models/BatchStock.js';
 import Medicine from '../models/Medicine.js';
 import { recordDamagedStock, getLowStockMedicines } from '../services/stockService.js';
 
+export const getInventorySummary = async (_req, res, next) => {
+  try {
+    const now = new Date();
+    const [medicines, balances] = await Promise.all([
+      Medicine.find().select('brandName genericFormula strength company pricing isActive')
+        .populate('company', 'name code isActive').sort({ brandName: 1, strength: 1 }).lean(),
+      BatchStock.aggregate([
+        { $match: { totalBoxesAvailable: { $gt: 0 } } },
+        {
+          $group: {
+            _id: '$medicine',
+            onHand: { $sum: '$totalBoxesAvailable' },
+            sellable: {
+              $sum: { $cond: [
+                { $and: [{ $eq: ['$isDamaged', false] }, { $gt: ['$expiryDate', now] }] },
+                '$totalBoxesAvailable', 0
+              ] }
+            }
+          }
+        }
+      ])
+    ]);
+    const stockByMedicine = new Map(balances.map(balance => [String(balance._id), balance]));
+    const data = [];
+    for (const medicine of medicines) {
+      const balance = stockByMedicine.get(String(medicine._id));
+      if (!medicine.isActive && !balance) continue;
+      data.push({
+        ...medicine,
+        onHand: balance?.onHand ?? 0,
+        sellable: medicine.isActive ? balance?.sellable ?? 0 : 0
+      });
+    }
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getInventoryBatches = async (req, res, next) => {
   try {
     const { medicineId, search, status, rack } = req.query;

@@ -67,7 +67,7 @@ export const deductSalesStock = async (batchStockId, boxesToDeduct, session = nu
   const batch = await BatchStock.findOneAndUpdate({
     _id: batchStockId, totalBoxesAvailable: { $gte: boxesToDeduct },
     isDamaged: false, expiryDate: { $gt: new Date() }
-  }, { $inc: { totalBoxesAvailable: -boxesToDeduct } }, { new: true, ...(session ? { session } : {}) });
+  }, { $inc: { totalBoxesAvailable: -boxesToDeduct } }, { returnDocument: 'after', ...(session ? { session } : {}) });
   if (!batch) throw Object.assign(new Error('Insufficient, expired or damaged stock; refresh and retry'), { statusCode: 400 });
 
   await deleteCache(`batches:${batch.medicine}`);

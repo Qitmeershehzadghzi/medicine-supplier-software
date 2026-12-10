@@ -58,14 +58,16 @@ export const errorHandler = (err, req, res, next) => {
     message = 'Malformed JSON payload';
   }
 
+  if (res.headersSent) return next(err);
   if (statusCode >= 500) {
-    console.error(`[API Error] ${statusCode} ${req.method} ${req.originalUrl}:`, err.stack || err);
+    console.error(`[API Error] ${statusCode} ${req.method} ${req.id || '-'}`);
+    if (process.env.NODE_ENV === 'production' || process.env.VERCEL) message = 'The server could not complete this request.';
   }
 
   res.status(statusCode).json({
     success: false,
     error: message,
     message,
-    ...(process.env.NODE_ENV !== 'production' && statusCode >= 500 ? { stack: err.stack } : {})
+    ...(req.id ? { requestId: req.id } : {})
   });
 };
