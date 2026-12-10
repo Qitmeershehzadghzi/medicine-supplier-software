@@ -1,314 +1,76 @@
-import React, { useMemo } from 'react';
-import {
-  AlertTriangle,
-  Boxes,
-  Clock,
-  CreditCard,
-  FileText,
-  Plus,
-  Receipt,
-  Search,
-  ShoppingBag,
-  TrendingUp,
-  Wallet,
-} from 'lucide-react';
-import { Avatar, Badge, Button, Card, SummaryCard, Table } from '../components/ui';
+import { useState } from 'react';
+import { ArrowRight, CalendarDays, ChevronDown, Pill, Receipt, ShoppingBag, Wallet } from 'lucide-react';
+import Brand from '../components/Brand';
 
-const money = (v) =>
-  `Rs ${Number(v || 0).toLocaleString('en-PK', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  })}`;
+const tasks = [
+  { key: 'billing', label: 'New invoice', detail: 'Bill a medical store', icon: Receipt, shortcut: 'F2' },
+  { key: 'master_medicine', label: 'Medicines', detail: 'Add, edit and receive stock', icon: Pill },
+  { key: 'purchases', label: 'New purchase', detail: 'Record a supplier bill', icon: ShoppingBag, shortcut: 'F3' },
+  { key: 'payments', label: 'Receive payment', detail: 'Record a store payment', icon: Wallet, shortcut: 'F4' }
+];
 
-export default function HomeView({
-  summary,
-  dailySales,
-  medicines = [],
-  loading,
-  onNavigate,
-  onOpenPayment,
-}) {
-  const lowStockCount = useMemo(
-    () =>
-      medicines.filter(
-        (m) => Number(m.totalStockBoxes || 0) <= Number(m.reorderLevelBoxes || 0)
-      ).length,
-    [medicines]
-  );
-
-  // Compute today's collection from today's paid sales bills (without touching backend contracts)
-  const todayCollection = useMemo(() => {
-    const bills = dailySales?.bills || [];
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    return bills
-      .filter((b) => b.invoiceDate && new Date(b.invoiceDate) >= todayStart)
-      .reduce((sum, b) => sum + Number(b.paidAmount || 0), 0);
-  }, [dailySales]);
-
-  const expiringCount = (summary?.nearExpiryCount || 0) + (summary?.expiredCount || 0);
-  const recentBills = (dailySales?.bills || []).slice(0, 8);
-
-  const invoiceColumns = [
-    {
-      key: 'invoiceNumber',
-      label: 'Invoice #',
-      render: (b) => (
-        <span className="font-semibold text-[var(--primary)] tabular-nums">
-          {b.invoiceNumber}
-        </span>
-      ),
-    },
-    {
-      key: 'store',
-      label: 'Medical Store',
-      render: (b) => {
-        const name = b.customer?.storeName || 'Walk-in Store';
-        return (
-          <div className="flex items-center gap-2.5">
-            <Avatar name={name} size="sm" />
-            <div className="min-w-0">
-              <span className="block truncate font-semibold text-[var(--text-primary)]">
-                {name}
-              </span>
-              {b.customer?.routeArea && (
-                <span className="block text-xs text-[var(--text-muted)]">
-                  {b.customer.routeArea}
-                </span>
-              )}
-            </div>
-          </div>
-        );
-      },
-    },
-    {
-      key: 'date',
-      label: 'Date',
-      render: (b) => (
-        <span className="text-[var(--text-secondary)] tabular-nums">
-          {b.invoiceDate ? new Date(b.invoiceDate).toLocaleDateString('en-PK') : '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'grossAmount',
-      label: 'Gross',
-      align: 'right',
-      optional: true,
-      render: (b) => <span className="tabular-nums">{money(b.grossAmount)}</span>,
-    },
-    {
-      key: 'discount',
-      label: 'Discount',
-      align: 'right',
-      optional: true,
-      render: (b) => <span className="tabular-nums">{money(b.totalDiscountAmount)}</span>,
-    },
-    {
-      key: 'netAmount',
-      label: 'Net Bill',
-      align: 'right',
-      render: (b) => (
-        <span className="font-bold text-[var(--text-primary)] tabular-nums">
-          {money(b.netAmount)}
-        </span>
-      ),
-    },
-    {
-      key: 'paidAmount',
-      label: 'Paid',
-      align: 'right',
-      optional: true,
-      render: (b) => (
-        <span className="text-[var(--success-text)] font-medium tabular-nums">
-          {money(b.paidAmount)}
-        </span>
-      ),
-    },
-    {
-      key: 'profit',
-      label: 'Est. Profit',
-      align: 'right',
-      optional: true,
-      render: (b) => (
-        <span className="text-[var(--text-secondary)] tabular-nums">
-          {money(b.totalProfit)}
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      label: 'Status',
-      align: 'center',
-      render: (b) => {
-        const due = Number(b.netAmount || 0) - Number(b.paidAmount || 0);
-        if (b.cancelledAt) return <Badge tone="danger">Cancelled</Badge>;
-        if (due <= 0) return <Badge tone="ok">Paid</Badge>;
-        if (Number(b.paidAmount || 0) > 0) return <Badge tone="warning">Partial</Badge>;
-        return <Badge tone="neutral">Credit</Badge>;
-      },
-    },
-  ];
+export default function HomeView({ groups, onNavigate }) {
+  const [expanded, setExpanded] = useState(null);
+  const today = new Intl.DateTimeFormat('en-PK', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
 
   return (
-    <div className="space-y-6">
-      {/* 1. 4 Big Action Buttons */}
-      <section aria-label="Quick actions">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Button
-            variant="primary"
-            size="lg"
-            icon={Receipt}
-            shortcut="F2"
-            onClick={() => onNavigate('billing')}
-            className="justify-between px-5 py-4 text-left"
-          >
-            New Invoice
-          </Button>
-          <Button
-            variant="secondary"
-            size="lg"
-            icon={Search}
-            shortcut="F5"
-            onClick={() => onNavigate('inventory')}
-            className="justify-between px-5 py-4 text-left"
-          >
-            Search Stock
-          </Button>
-          <Button
-            variant="secondary"
-            size="lg"
-            icon={Wallet}
-            shortcut="F4"
-            onClick={onOpenPayment}
-            className="justify-between px-5 py-4 text-left"
-          >
-            Receive Payment
-          </Button>
-          <Button
-            variant="secondary"
-            size="lg"
-            icon={ShoppingBag}
-            shortcut="F3"
-            onClick={() => onNavigate('purchases')}
-            className="justify-between px-5 py-4 text-left"
-          >
-            New Purchase
-          </Button>
+    <div className="space-y-7 pb-6 sm:pt-3">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
+        <div className="space-y-4">
+          <Brand size="lg" showTagline={false} />
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Billing workspace</h1>
         </div>
+        <time className="inline-flex items-center gap-2 text-sm font-medium text-[var(--text-secondary)]">
+          <CalendarDays size={16} aria-hidden="true" />{today}
+        </time>
+      </header>
+
+      <section aria-label="Daily tasks" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {tasks.map(({ key, label, detail, icon: Icon, shortcut }) => (
+          <button key={key} type="button" onClick={() => onNavigate(key)}
+            className={'group flex min-h-36 flex-col items-start justify-between gap-5 rounded-2xl border p-4 text-left transition-colors ' +
+              (key === 'billing'
+                ? 'border-transparent bg-[var(--primary)] text-[var(--primary-text)] hover:bg-[var(--primary-hover)]'
+                : 'border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--primary)] hover:bg-[var(--bg-subtle)]')}>
+            <span className="flex w-full items-center justify-between gap-2">
+              <span className={key === 'billing' ? 'rounded-lg bg-black/10 p-2' : 'rounded-lg bg-[var(--primary-soft)] p-2 text-[var(--primary)]'}>
+                <Icon size={22} aria-hidden="true" />
+              </span>
+              {shortcut && <kbd className="rounded border border-current/25 px-1.5 py-0.5 text-xs">{shortcut}</kbd>}
+            </span>
+            <span className="flex w-full items-end justify-between gap-2">
+              <span><strong className="block text-base">{label}</strong><span className="mt-1 block text-xs opacity-80">{detail}</span></span>
+              <ArrowRight size={17} className="mb-1 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </span>
+          </button>
+        ))}
       </section>
 
-      {/* 2. 5 Summary Cards */}
-      <section aria-label="Today at a glance">
-        {loading && !summary ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-28 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-4"
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <SummaryCard
-              label="Today's Sales"
-              value={money(summary?.todaySales)}
-              detail={`${summary?.todayInvoicesCount || 0} invoices today`}
-              icon={TrendingUp}
-              tone="teal"
-              onClick={() => onNavigate('sales')}
-            />
-            <SummaryCard
-              label="Today's Collection"
-              value={money(todayCollection)}
-              detail="View payments"
-              icon={Wallet}
-              tone="ok"
-              onClick={onOpenPayment}
-            />
-            <SummaryCard
-              label="Total Receivable"
-              value={money(summary?.totalReceivables)}
-              detail="Store balances"
-              icon={CreditCard}
-              tone={Number(summary?.totalReceivables || 0) > 0 ? 'warning' : 'ok'}
-              onClick={() => onNavigate('statements')}
-            />
-            <SummaryCard
-              label="Expiring in 30 Days"
-              value={String(expiringCount)}
-              detail={
-                summary?.expiredCount > 0
-                  ? `${summary.expiredCount} already expired`
-                  : expiringCount > 0
-                    ? 'Check batches now'
-                    : 'All batches OK'
-              }
-              icon={summary?.expiredCount > 0 ? AlertTriangle : Clock}
-              tone={
-                summary?.expiredCount > 0
-                  ? 'danger'
-                  : expiringCount > 0
-                    ? 'warning'
-                    : 'ok'
-              }
-              onClick={() => onNavigate('expiry')}
-            />
-            <SummaryCard
-              label="Low Stock"
-              value={String(lowStockCount)}
-              detail={lowStockCount > 0 ? 'Need reorder' : 'Stock levels OK'}
-              icon={Boxes}
-              tone={lowStockCount > 0 ? 'warning' : 'ok'}
-              onClick={() => onNavigate('inventory')}
-            />
-          </div>
-        )}
-      </section>
-
-      {/* 3. Recent Invoices */}
-      <Card>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <FileText size={19} className="text-[var(--primary)]" aria-hidden="true" />
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">Recent Invoices</h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Latest wholesale bills created at the counter
-              </p>
-            </div>
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => onNavigate('sales')}>
-            View all invoices →
-          </Button>
+      <section aria-labelledby="all-options-title" className="space-y-3">
+        <h2 id="all-options-title" className="text-base font-bold">More options</h2>
+        <div className="grid items-start gap-2.5 md:grid-cols-2">
+          {groups.map(({ key, label, icon: Icon, items }) => {
+            const open = expanded === key;
+            return (
+              <div key={key} className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-surface)]">
+                <button type="button" aria-expanded={open} aria-controls={'home-options-' + key} onClick={() => setExpanded(open ? null : key)}
+                  className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left font-semibold hover:bg-[var(--bg-subtle)]">
+                  <Icon size={18} className="text-[var(--primary)]" aria-hidden="true" /><span className="flex-1">{label}</span>
+                  <ChevronDown size={15} className={open ? 'rotate-180' : ''} aria-hidden="true" />
+                </button>
+                <div id={'home-options-' + key} hidden={!open} className="border-t border-[var(--border)] p-2">
+                  {items.map(({ key: itemKey, label: itemLabel, icon: ItemIcon }) => (
+                    <button key={itemKey} type="button" onClick={() => onNavigate(itemKey)}
+                      className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-[var(--bg-subtle)]">
+                      <ItemIcon size={15} className="text-[var(--text-muted)]" aria-hidden="true" />{itemLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
-
-        <Table
-          columns={invoiceColumns}
-          rows={recentBills}
-          rowKey={(b) => b._id || b.invoiceNumber}
-          enableColumnToggle
-          emptyState={
-            <div className="rounded-xl border border-dashed border-[var(--border-strong)] py-10 px-4 text-center space-y-3">
-              <p className="text-base font-semibold text-[var(--text-primary)]">
-                No invoices created yet
-              </p>
-              <p className="text-sm text-[var(--text-muted)]">
-                Start your first sale by picking a medical store and adding medicines.
-              </p>
-              <Button
-                variant="primary"
-                icon={Plus}
-                shortcut="F2"
-                onClick={() => onNavigate('billing')}
-              >
-                Create First Invoice
-              </Button>
-            </div>
-          }
-        />
-      </Card>
+      </section>
     </div>
   );
 }

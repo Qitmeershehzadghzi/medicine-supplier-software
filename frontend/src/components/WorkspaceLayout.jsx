@@ -60,6 +60,7 @@ export default function WorkspaceLayout({
   );
   const current = allItems.find((item) => item.key === active);
   const pageTitle = title || current?.label || 'PharmaDistro';
+  const isHome = homeItem?.key === active;
 
   const normalizedQuery = query.trim().toLowerCase();
   const matches = normalizedQuery
@@ -208,7 +209,7 @@ export default function WorkspaceLayout({
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Mobile / tablet top bar */}
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 lg:hidden">
+      <div className={`${isHome ? 'hidden' : 'flex'} items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 lg:hidden`}>
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
@@ -233,15 +234,15 @@ export default function WorkspaceLayout({
         )}
       </div>
 
-      <div className="mx-auto grid max-w-[1600px] lg:grid-cols-[256px_minmax(0,1fr)]">
-        <aside
+      <div className={isHome ? 'mx-auto max-w-[1120px]' : 'mx-auto grid max-w-[1600px] lg:grid-cols-[256px_minmax(0,1fr)]'}>
+        {!isHome && <aside
           id="main-sidebar-nav"
           className={`${
             mobileOpen ? 'block' : 'hidden'
           } max-h-[calc(100vh-7rem)] overflow-y-auto border-b border-[var(--border)] bg-[var(--bg-surface)] p-0 lg:sticky lg:top-16 lg:block lg:h-[calc(100vh-4rem)] lg:max-h-none lg:overflow-visible lg:border-b-0 lg:border-r`}
         >
           {navigation}
-        </aside>
+        </aside>}
 
         <div className="min-w-0 p-4 sm:p-6 lg:p-7">
           <div className="space-y-6">{children}</div>

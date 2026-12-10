@@ -1,4 +1,5 @@
 import HomeView from './HomeView';
+import MedicinesWorkspace from './MedicinesWorkspace';
 import WorkspaceLayout from '../components/WorkspaceLayout';
 import {
   LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList,
@@ -40,7 +41,7 @@ import {
   Truck
 } from 'lucide-react';
 
-const homeNav = { key: 'overview', label: 'Home Overview', icon: LayoutDashboard };
+const homeNav = { key: 'overview', label: 'Home', icon: LayoutDashboard };
 
 const navGroups = [
   {
@@ -105,7 +106,6 @@ const navGroups = [
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   const [summary, setSummary] = useState(null);
-  const [dailySales, setDailySales] = useState(null);
   const [fastSlow, setFastSlow] = useState(null);
   const [agingData, setAgingData] = useState(null);
   const [companies, setCompanies] = useState([]);
@@ -142,19 +142,6 @@ export default function AdminDashboard() {
   const [storeLicense, setStoreLicense] = useState('');
   const [storeCreditLimit, setStoreCreditLimit] = useState(50000);
   const [storeCreditDays, setStoreCreditDays] = useState(15);
-
-  // New Medicine form
-  const [medBrand, setMedBrand] = useState('');
-  const [medGeneric, setMedGeneric] = useState('');
-  const [medCategory, setMedCategory] = useState('Tablets');
-  const [medCompanyId, setMedCompanyId] = useState('');
-  const [medBoxesPerCarton, setMedBoxesPerCarton] = useState(20);
-  const [medCostBox, setMedCostBox] = useState('');
-  const [medTpBox, setMedTpBox] = useState('');
-  const [medMrpBox, setMedMrpBox] = useState('');
-  const [medDiscount, setMedDiscount] = useState(10);
-  const [medReorder, setMedReorder] = useState(30);
-  const [medRack, setMedRack] = useState('Rack A-1');
 
   // New Expense form
   const [expTitle, setExpTitle] = useState('');
@@ -193,9 +180,8 @@ export default function AdminDashboard() {
     setLoading(true);
     setLoadError('');
     try {
-      const [sumRes, salesRes, fsRes, ageRes, compRes, custRes, medRes, expRes] = await Promise.all([
+      const [sumRes, fsRes, ageRes, compRes, custRes, medRes, expRes] = await Promise.all([
         api.get('/reports/dashboard-summary'),
-        api.get('/reports/daily-sales'),
         api.get('/reports/fast-slow-moving'),
         api.get('/ledgers/aging'),
         api.get('/companies'),
@@ -205,7 +191,6 @@ export default function AdminDashboard() {
       ]);
 
       if (sumRes.data.success) setSummary(sumRes.data.data);
-      if (salesRes.data.success) setDailySales(salesRes.data.data);
       if (fsRes.data.success) setFastSlow(fsRes.data.data);
       if (ageRes.data.success) setAgingData(ageRes.data.data);
       if (compRes.data.success) setCompanies(compRes.data.data);
@@ -269,46 +254,6 @@ export default function AdminDashboard() {
       }
     } catch (err) {
       setFormError(err.response?.data?.message || 'Could not save the medical store. Please try again.');
-    }
-  };
-
-  const handleCreateMedicine = async (e) => {
-    e.preventDefault();
-    if (!medCompanyId) {
-      setFormError('Select a pharma company before saving the medicine.');
-      return;
-    }
-    try {
-      const res = await api.post('/medicines', {
-        brandName: medBrand,
-        genericFormula: medGeneric,
-        category: medCategory,
-        company: medCompanyId,
-        packaging: {
-          boxesPerCarton: Number(medBoxesPerCarton) || 20,
-          unitLabel: medCategory
-        },
-        pricing: {
-          costPerBox: Number(medCostBox) || 0,
-          tpPerBox: Number(medTpBox) || 0,
-          mrpPerBox: Number(medMrpBox) || 0,
-          defaultTradeDiscount: Number(medDiscount) || 0
-        },
-        reorderLevelBoxes: Number(medReorder) || 20,
-        storageLocation: medRack
-      });
-      if (res.data.success) {
-        setFormError('');
-        setMsg(`Medicine "${medBrand}" added successfully!`);
-        setMedBrand('');
-        setMedGeneric('');
-        setMedCostBox('');
-        setMedTpBox('');
-        setMedMrpBox('');
-        fetchDashboardData();
-      }
-    } catch (err) {
-      setFormError(err.response?.data?.message || 'Failed to add medicine.');
     }
   };
 
@@ -410,209 +355,11 @@ export default function AdminDashboard() {
       )}
 
       {activeTab === 'overview' && (
-        <HomeView
-          summary={summary}
-          dailySales={dailySales}
-          medicines={medicines}
-          loading={loading}
-          onNavigate={handleNavSelect}
-          onOpenPayment={() => {
-            setSelectedPartyId((prev) => prev || customers[0]?._id || '');
-            setShowPaymentModal(true);
-          }}
-        />
+        <HomeView groups={navGroups} onNavigate={handleNavSelect} />
       )}
 
-      {/* TAB 2: MEDICINES MASTER */}
       {activeTab === 'master_medicine' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)] flex items-center gap-1.5">
-              <Plus className="w-4 h-4" /> Add New Medicine / Product
-            </h3>
-            <form onSubmit={handleCreateMedicine} className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Brand Name</label>
-                <input
-                  type="text"
-                  required
-                  value={medBrand}
-                  onChange={(e) => setMedBrand(e.target.value)}
-                  placeholder="e.g. Panadol 500mg, Augmentin 625mg"
-                  className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Generic Formula</label>
-                <input
-                  type="text"
-                  required
-                  value={medGeneric}
-                  onChange={(e) => setMedGeneric(e.target.value)}
-                  placeholder="e.g. Paracetamol 500mg"
-                  className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Category</label>
-                  <select
-                    value={medCategory}
-                    onChange={(e) => setMedCategory(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                  >
-                    <option value="Tablets">Tablets</option>
-                    <option value="Capsules">Capsules</option>
-                    <option value="Syrups & Suspensions">Syrups & Suspensions</option>
-                    <option value="Injections">Injections</option>
-                    <option value="Drops">Drops</option>
-                    <option value="Ointments & Creams">Ointments & Creams</option>
-                    <option value="Inhalers & Sprays">Inhalers & Sprays</option>
-                    <option value="Sachets">Sachets</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Manufacturer</label>
-                  <select
-                    required
-                    value={medCompanyId}
-                    onChange={(e) => setMedCompanyId(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                  >
-                    <option value="">-- Choose Company --</option>
-                    {companies.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Cost / Box (Rs)</label>
-                  <input
-                    type="number"
-                    required
-                    value={medCostBox}
-                    onChange={(e) => setMedCostBox(e.target.value)}
-                    placeholder="88"
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--success-text)] uppercase mb-1">TP / Box (Rs)</label>
-                  <input
-                    type="number"
-                    required
-                    value={medTpBox}
-                    onChange={(e) => setMedTpBox(e.target.value)}
-                    placeholder="110"
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-xs font-mono text-[var(--success-text)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">MRP / Box (Rs)</label>
-                  <input
-                    type="number"
-                    value={medMrpBox}
-                    onChange={(e) => setMedMrpBox(e.target.value)}
-                    placeholder="150"
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Boxes/Carton</label>
-                  <input
-                    type="number"
-                    value={medBoxesPerCarton}
-                    onChange={(e) => setMedBoxesPerCarton(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Trade Disc %</label>
-                  <input
-                    type="number"
-                    value={medDiscount}
-                    onChange={(e) => setMedDiscount(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Reorder Box</label>
-                  <input
-                    type="number"
-                    value={medReorder}
-                    onChange={(e) => setMedReorder(e.target.value)}
-                    className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm font-mono text-[var(--text-primary)]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Warehouse Rack / Shelf</label>
-                <input
-                  type="text"
-                  value={medRack}
-                  onChange={(e) => setMedRack(e.target.value)}
-                  placeholder="e.g. Rack A-1"
-                  className="w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-sm text-[var(--text-primary)]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 bg-[var(--btn-primary)] hover:bg-[var(--btn-primary-hover)] text-white font-bold rounded-xl text-xs shadow-lg shadow-[var(--shadow-md)]"
-              >
-                Register Medicine Master
-              </button>
-            </form>
-          </div>
-
-          <div className="lg:col-span-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-              Registered Products / Medicines ({medicines.length})
-            </h3>
-            {medicines.length === 0 ? (
-              <div className="text-center py-10 text-[var(--text-muted)] text-xs">
-                No medicines registered yet. Use the form on the left to add your first medicine.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead>
-                    <tr className="text-[var(--text-secondary)] border-b border-[var(--border)] font-semibold">
-                      <th className="py-2.5 px-3">Brand Name</th>
-                      <th className="py-2.5 px-3">Generic Formula</th>
-                      <th className="py-2.5 px-3">Company</th>
-                      <th className="py-2.5 px-3 text-right">Cost / Box</th>
-                      <th className="py-2.5 px-3 text-right">TP / Box</th>
-                      <th className="py-2.5 px-3 text-right">MRP</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)] font-mono">
-                    {medicines.map((m) => (
-                      <tr key={m._id} className="hover:bg-[var(--bg-hover)] font-sans">
-                        <td className="py-3 px-3 font-semibold text-[var(--text-primary)]">
-                          {m.brandName}
-                          <span className="block text-[11px] text-[var(--text-muted)] font-mono">{m.category} • 1 Ctn = {m.packaging?.boxesPerCarton || 20} Boxes</span>
-                        </td>
-                        <td className="py-3 px-3 text-[var(--text-secondary)] text-xs">{m.genericFormula}</td>
-                        <td className="py-3 px-3 text-[var(--primary)] text-xs">{m.company?.name || '-'}</td>
-                        <td className="py-3 px-3 text-right font-mono text-[var(--text-secondary)]">Rs. {m.pricing?.costPerBox}</td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-[var(--success-text)]">Rs. {m.pricing?.tpPerBox}</td>
-                        <td className="py-3 px-3 text-right font-mono text-[var(--text-primary)]">Rs. {m.pricing?.mrpPerBox}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
+        <MedicinesWorkspace companies={companies} onChanged={fetchDashboardData} onNavigate={handleNavSelect} />
       )}
 
       {/* TAB 3: COMPANIES MASTER */}
