@@ -7,6 +7,7 @@ export const PAYMENT_MODES = {
 
 export const TRANSACTION_TYPES = {
   SALE: 'sale',
+  INVOICE_REVISION: 'invoice_revision',
   PURCHASE: 'purchase',
   PAYMENT_IN: 'payment_in',
   PAYMENT_OUT: 'payment_out',

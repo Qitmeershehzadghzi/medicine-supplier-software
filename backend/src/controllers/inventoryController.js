@@ -102,20 +102,18 @@ export const getExpiryAlerts = async (req, res, next) => {
     const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     const in90Days = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
 
-    const expiredBatches = await BatchStock.find({
+    const batches = await BatchStock.find({
       totalBoxesAvailable: { $gt: 0 },
-      expiryDate: { $lte: now }
-    }).populate('medicine supplierCompany').sort({ expiryDate: 1 });
-
-    const near30DaysBatches = await BatchStock.find({
-      totalBoxesAvailable: { $gt: 0 },
-      expiryDate: { $gt: now, $lte: in30Days }
-    }).populate('medicine supplierCompany').sort({ expiryDate: 1 });
-
-    const near90DaysBatches = await BatchStock.find({
-      totalBoxesAvailable: { $gt: 0 },
-      expiryDate: { $gt: in30Days, $lte: in90Days }
-    }).populate('medicine supplierCompany').sort({ expiryDate: 1 });
+      expiryDate: { $lte: in90Days }
+    }).populate('medicine supplierCompany').sort({ expiryDate: 1 }).lean();
+    const expiredBatches = [];
+    const near30DaysBatches = [];
+    const near90DaysBatches = [];
+    for (const batch of batches) {
+      if (batch.expiryDate <= now) expiredBatches.push(batch);
+      else if (batch.expiryDate <= in30Days) near30DaysBatches.push(batch);
+      else near90DaysBatches.push(batch);
+    }
 
     // Calculate estimated total value at risk
     const calcValue = (list) => list.reduce((sum, b) => sum + (b.totalBoxesAvailable * b.costPriceBox), 0);

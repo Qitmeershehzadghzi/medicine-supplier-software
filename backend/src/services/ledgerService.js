@@ -5,6 +5,13 @@ import SalesBill from '../models/SalesBill.js';
 import { TRANSACTION_TYPES } from '../config/constants.js';
 import { withSession } from '../utils/withTransaction.js';
 
+export async function lockCustomerSales(customerId, session) {
+  // Reconcile returns and invoice changes against the same customer snapshot,
+  // including bonus-only changes that do not create a ledger entry.
+  const result = await Customer.updateOne({ _id: customerId }, { $inc: { salesMutationVersion: 1 } }, { session, timestamps: false });
+  if (!result.matchedCount) throw Object.assign(new Error('Customer not found.'), { statusCode: 404 });
+}
+
 /**
  * Record a Customer Ledger Transaction & update Customer current balance
  */
@@ -20,6 +27,7 @@ export const postCustomerTransaction = async ({
   description = '',
   recordedBy = null,
   date = null,
+  invoiceRevision = null,
   session = null
 }) => {
   const customer = await withSession(Customer.findById(customerId), session);
@@ -44,6 +52,7 @@ export const postCustomerTransaction = async ({
     chequeDate,
     description,
     recordedBy,
+    ...invoiceRevision,
     ...(date ? { date: new Date(date) } : {})
   }], session ? { session } : undefined);
 
@@ -135,36 +144,29 @@ export const settleCustomerCreditBills = async (customerId, amount, session = nu
  * Customer Aging Report (Recovery Analysis: 1-15, 16-30, 30+ Days)
  */
 export const calculateCustomerAging = async () => {
-  const customers = await Customer.find({ isActive: true });
-  const now = new Date();
+  const customers = await Customer.find({ isActive: true, currentBalance: { $gt: 0 } })
+    .select('storeName ownerName phone routeArea creditLimit creditDays currentBalance');
+  if (!customers.length) return [];
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const currentCutoff = new Date(now - 16 * day);
+  const overdueCutoff = new Date(now - 31 * day);
+  const balances = await SalesBill.aggregate([
+    { $match: { customer: { $in: customers.map(customer => customer._id) }, creditAmount: { $gt: 0 } } },
+    { $group: {
+      _id: '$customer',
+      current: { $sum: { $cond: [{ $gt: ['$invoiceDate', currentCutoff] }, '$creditAmount', 0] } },
+      older: { $sum: { $cond: [{ $and: [
+        { $lte: ['$invoiceDate', currentCutoff] }, { $gt: ['$invoiceDate', overdueCutoff] }
+      ] }, '$creditAmount', 0] } },
+      overdue: { $sum: { $cond: [{ $lte: ['$invoiceDate', overdueCutoff] }, '$creditAmount', 0] } }
+    } }
+  ]);
+  const byCustomer = new Map(balances.map(balance => [String(balance._id), balance]));
 
-  const agingReport = [];
-
-  for (const customer of customers) {
-    if (customer.currentBalance <= 0) continue; // No pending balance
-
-    // Find unpaid/credit sales bills
-    const unpaidBills = await SalesBill.find({
-      customer: customer._id,
-      creditAmount: { $gt: 0 }
-    }).sort({ invoiceDate: 1 });
-
-    let bucket0to15 = 0;
-    let bucket16to30 = 0;
-    let bucket30Plus = 0;
-
-    unpaidBills.forEach(bill => {
-      const diffDays = Math.floor((now - new Date(bill.invoiceDate)) / (1000 * 60 * 60 * 24));
-      const amount = bill.creditAmount;
-
-      if (diffDays <= 15) {
-        bucket0to15 += amount;
-      } else if (diffDays <= 30) {
-        bucket16to30 += amount;
-      } else {
-        bucket30Plus += amount;
-      }
-    });
+  const agingReport = customers.map(customer => {
+    const { current = 0, older: bucket16to30 = 0, overdue: bucket30Plus = 0 } = byCustomer.get(String(customer._id)) || {};
+    let bucket0to15 = current;
 
     // Opening / unallocated balance (no linked bill) -> treat as current
     const sumBuckets = bucket0to15 + bucket16to30 + bucket30Plus;
@@ -172,7 +174,7 @@ export const calculateCustomerAging = async () => {
       bucket0to15 += Math.round((customer.currentBalance - sumBuckets) * 100) / 100;
     }
 
-    agingReport.push({
+    return {
       customerId: customer._id,
       storeName: customer.storeName,
       ownerName: customer.ownerName,
@@ -186,8 +188,8 @@ export const calculateCustomerAging = async () => {
       days16to30: Math.round(bucket16to30 * 100) / 100,
       days30Plus: Math.round(bucket30Plus * 100) / 100,
       riskLevel: bucket30Plus > 0 ? 'HIGH' : bucket16to30 > 0 ? 'MEDIUM' : 'NORMAL'
-    });
-  }
+    };
+  });
 
   return agingReport.sort((a, b) => b.totalBalance - a.totalBalance);
 };

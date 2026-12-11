@@ -1,5 +1,4 @@
 import HomeView from './HomeView';
-import MedicinesWorkspace from './MedicinesWorkspace';
 import WorkspaceLayout from '../components/WorkspaceLayout';
 import {
   LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList,
@@ -9,17 +8,9 @@ import AuditLog from '../components/AuditLog';
 import StaffAccounts from '../components/StaffAccounts';
 import BusinessSettings from '../components/BusinessSettings';
 import Backups from '../components/Backups';
-import DataImport from '../components/DataImport';
 import ExpiryAlerts from '../components/ExpiryAlerts';
-import FastBillingTerminal from './FastBillingTerminal';
-import WarehouseDashboard from './WarehouseDashboard';
-import DeliveryDashboard from './DeliveryDashboard';
-import ProfitReport from '../components/ProfitReport';
 import MonthlyActivity from '../components/MonthlyActivity';
-import Returns from '../components/Returns';
-import Operations from '../components/Operations';
-import StockOverview from '../components/StockOverview';
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import api from '../api/client';
 import { navigateWorkspace } from '../useWorkspaceLocation.js';
 import { workspacePaths } from '../workspaceRoutes.js';
@@ -45,7 +36,23 @@ import {
   Truck
 } from 'lucide-react';
 
+const MedicinesWorkspace = lazy(() => import('./MedicinesWorkspace'));
+const FastBillingTerminal = lazy(() => import('./FastBillingTerminal'));
+const WarehouseDashboard = lazy(() => import('./WarehouseDashboard'));
+const DeliveryDashboard = lazy(() => import('./DeliveryDashboard'));
+const DataImport = lazy(() => import('../components/DataImport'));
+const ProfitReport = lazy(() => import('../components/ProfitReport'));
+const Returns = lazy(() => import('../components/Returns'));
+const Operations = lazy(() => import('../components/Operations'));
+const StockOverview = lazy(() => import('../components/StockOverview'));
+
 const homeNav = { key: 'overview', label: 'Home', icon: LayoutDashboard };
+const screenData = {
+  overview: ['summary'], purchases: ['companies', 'medicines'], sales: ['customers'],
+  batchInventory: ['medicines'], statements: ['companies', 'customers'], returns: ['companies', 'customers'],
+  master_medicine: ['companies'], master_company: ['companies'], master_store: ['customers'],
+  aging: ['aging'], fast_slow: ['movement'], expenses: ['expenses'], payments: ['customers'], supplier_payment: ['companies']
+};
 
 const navGroups = [
   {
@@ -124,6 +131,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
   const [msg, setMsg] = useState('');
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const dataRequest = useRef(null);
+  const dataScreen = activeTab === 'inventory' && query.get('view') === 'batches' ? 'batchInventory' : activeTab;
 
   // Payment Form modal
   const [paymentPending, setPaymentPending] = useState(false);
@@ -158,7 +167,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
 
   useEffect(() => {
     fetchDashboardData();
-  }, [activeTab]);
+    return () => dataRequest.current?.abort();
+  }, [dataScreen]);
 
   useEffect(() => {
     if (!paymentOpen) return;
@@ -193,31 +203,28 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
   }, [activeTab]);
 
   const fetchDashboardData = async () => {
-    setLoading(true);
+    dataRequest.current?.abort();
+    const controller = new AbortController();
+    dataRequest.current = controller;
+    const resources = screenData[dataScreen] || [];
+    setLoading(resources.length > 0);
     setLoadError('');
-    try {
-      const [sumRes, fsRes, ageRes, compRes, custRes, medRes, expRes] = await Promise.all([
-        api.get('/reports/dashboard-summary'),
-        api.get('/reports/fast-slow-moving'),
-        api.get('/ledgers/aging'),
-        api.get('/companies'),
-        api.get('/customers'),
-        api.get('/medicines'),
-        api.get('/expenses')
-      ]);
-
-      if (sumRes.data.success) setSummary(sumRes.data.data);
-      if (fsRes.data.success) setFastSlow(fsRes.data.data);
-      if (ageRes.data.success) setAgingData(ageRes.data.data);
-      if (compRes.data.success) setCompanies(compRes.data.data);
-      if (custRes.data.success) setCustomers(custRes.data.data);
-      if (medRes.data.success) setMedicines(medRes.data.data);
-      if (expRes.data.success) setExpenses(expRes.data.data.expenses || []);
-    } catch (err) {
-      setLoadError(err.response?.data?.message || 'Could not load workspace data. Check the backend connection and retry.');
-    } finally {
-      setLoading(false);
-    }
+    const endpoints = {
+      summary: ['/reports/dashboard-summary', setSummary], movement: ['/reports/fast-slow-moving', setFastSlow],
+      aging: ['/ledgers/aging', setAgingData], companies: ['/companies', setCompanies],
+      customers: ['/customers', setCustomers], medicines: ['/medicines', setMedicines],
+      expenses: ['/expenses', data => setExpenses(data.expenses || [])]
+    };
+    await Promise.all(resources.map(async name => {
+      const [path, update] = endpoints[name];
+      try {
+        const { data } = await api.get(path, { signal: controller.signal });
+        if (!controller.signal.aborted && data.success) update(data.data);
+      } catch (err) {
+        if (!controller.signal.aborted) setLoadError(err.response?.data?.message || 'Could not load this screen. Please try again.');
+      }
+    }));
+    if (!controller.signal.aborted) setLoading(false);
   };
 
   const handleCreateCompany = async (e) => {
@@ -335,7 +342,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
       onSelect={setActiveTab}
       action={activeTab !== 'billing' ? { key: 'billing', label: 'New Invoice' } : null}
     >
-
+      <Suspense fallback={<p role="status" className="p-4 text-[var(--text-secondary)]">Loading screen…</p>}>
       {activeTab === 'inventory' && query.get('view') !== 'batches' && <StockOverview />}
       {(['purchases', 'sales', 'statements'].includes(activeTab) || (activeTab === 'inventory' && query.get('view') === 'batches')) &&
         <Operations key={activeTab} mode={activeTab} companies={companies} customers={customers} medicines={medicines}
@@ -973,6 +980,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
         </section>
       )}
 
+      </Suspense>
     </WorkspaceLayout>
   );
 }

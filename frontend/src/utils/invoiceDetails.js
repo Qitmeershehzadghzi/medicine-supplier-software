@@ -12,12 +12,13 @@ export function invoiceDate(value) {
 
 export function invoiceFilename(invoice) {
   const reference = String(invoice.invoiceNumber || 'invoice').replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 100);
-  return reference + '.pdf';
+  return reference + (invoice.revision > 0 ? '-rev-' + invoice.revision : '') + '.pdf';
 }
 
 export function invoiceDetails(invoice) {
   return {
     reference: invoice.invoiceNumber,
+    revision: invoice.revision > 0 ? 'Revision ' + invoice.revision : '',
     date: invoiceDate(invoice.invoiceDate),
     payment: paymentLabels[invoice.paymentMode] || invoice.paymentMode || '—',
     cancelled: Boolean(invoice.cancelledAt),
@@ -38,7 +39,7 @@ export function invoiceDetails(invoice) {
       ['Subtotal', invoiceMoney(invoice.grossAmount)],
       ['Discount', invoiceMoney(invoice.totalDiscountAmount)],
       ['Invoice total', invoiceMoney(invoice.netAmount)],
-      ['Paid at sale', invoiceMoney(invoice.paidAmount)],
+      [invoice.revision > 0 ? 'Paid' : 'Paid at sale', invoiceMoney(invoice.paidAmount)],
       ['Outstanding', invoiceMoney(invoice.creditAmount)]
     ]
   };

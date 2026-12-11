@@ -60,6 +60,13 @@ test('discounted inward stock and store invoice persist 100 → 50 boxes, includ
   const first = await sell(50);
   assert.equal(first.status, 201, JSON.stringify(first.body));
   assert.equal(first.body.data.items[0].medicineStrength, '500 mg');
+  const billingStore = await api('GET', 'customers/' + store.id + '?view=billing');
+  assert.equal(billingStore.body.data.currentBalance, first.body.data.netAmount);
+  assert.equal('pendingBills' in billingStore.body.data, false);
+  const dispatch = await api('GET', 'sales?view=dispatch');
+  assert.deepEqual(dispatch.body.data.map(row => row.invoiceNumber), [first.body.data.invoiceNumber]);
+  assert.equal(dispatch.body.data[0].customer.routeArea, 'Central');
+  assert.equal('items' in dispatch.body.data[0], false);
   assert.deepEqual((await api('GET', `medicines/${medicine}/stock`)).body.data.stock, { received: 100, onHand: 50, sellable: 50 });
   const expires = await api('GET', 'inventory/expiry-alerts');
   assert.equal(expires.body.data.near30Days.find(batch => batch.batchNumber === 'EARLY').totalBoxesAvailable, 50);
@@ -70,6 +77,9 @@ test('discounted inward stock and store invoice persist 100 → 50 boxes, includ
   assert.deepEqual(second.body.data.items.map(item => [item.batchNumber, item.quantityBoxes, item.bonusBoxes]),
     [['EARLY', 50, 0], ['LATER', 0, 2]]);
   assert.deepEqual((await api('GET', `medicines/${medicine}/stock`)).body.data.stock, { received: 110, onHand: 8, sellable: 8 });
+  const reorder = await api('GET', 'inventory/reorder-alerts');
+  assert.equal(reorder.status, 200);
+  assert.equal(reorder.body.data.find(row => row.medicine._id === medicine)?.currentStockBoxes, 8);
   assert.equal((await sell(9)).status, 400);
   assert.equal((await api('GET', `medicines/${medicine}/stock`)).body.data.stock.onHand, 8);
 

@@ -1,13 +1,13 @@
 import { recordAudit } from '../services/auditService.js';
 import { cancelInvoice } from '../services/invoiceCancellation.js';
+import { reviseInvoice } from '../services/invoiceRevision.js';
 import { nonNegative, wholeQuantity, percentage, validatePayment, validateItems } from '../utils/billingValidation.js';
 import SalesBill from '../models/SalesBill.js';
 import Customer from '../models/Customer.js';
 import Medicine from '../models/Medicine.js';
 import { allocateBatchesFEFO } from '../services/fefoEngine.js';
-import { deductSalesStock } from '../services/stockService.js';
+import { deductSalesStock, invalidateSalesStock } from '../services/stockService.js';
 import { postCustomerTransaction } from '../services/ledgerService.js';
-import { quantityToBoxes } from '../services/unitConversionService.js';
 import { withTransaction, withSession } from '../utils/withTransaction.js';
 import { generateDocumentNumber } from '../utils/documentNumber.js';
 import { PAYMENT_MODES, DELIVERY_STATUSES } from '../config/constants.js';
@@ -39,6 +39,38 @@ export const getSalesBills = async (req, res, next) => {
     if (deliveryStatus) query.deliveryStatus = deliveryStatus;
     if (billerId && req.user.workspaceRole === 'owner') query.biller = billerId;
     if (startDate || endDate) query.invoiceDate = toDateFilter(startDate, endDate);
+
+    if (req.query.view === 'dispatch') {
+      if (req.user.workspaceRole !== 'owner') {
+        return res.status(403).json({ success: false, message: 'Only the owner can open dispatch invoices.' });
+      }
+      const data = await SalesBill.find({ ...query, cancelledAt: null,
+        deliveryStatus: { $in: [DELIVERY_STATUSES.PENDING, DELIVERY_STATUSES.DISPATCHED] } })
+        .select('invoiceNumber customer paymentMode creditAmount netAmount deliveryStatus')
+        .populate('customer', 'storeName routeArea phone').sort({ invoiceDate: -1 }).lean();
+      return res.json({ success: true, data });
+    }
+
+    if (req.query.view === 'register') {
+      const page = Number(req.query.page || 1);
+      const search = req.query.search || '';
+      if (!Number.isSafeInteger(page) || page < 1 || typeof search !== 'string' || search.length > 120) {
+        return res.status(400).json({ success: false, message: 'Invalid invoice page or search term.' });
+      }
+      if (search.trim()) {
+        const literal = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const match = { $regex: literal, $options: 'i' };
+        const customers = await Customer.find({ storeName: match }).select('_id').lean();
+        query.$or = [{ invoiceNumber: match }, { customer: { $in: customers.map(row => row._id) } }, { 'items.medicineName': match }];
+      }
+      const pageSize = 50;
+      const bills = SalesBill.find(query).select('invoiceNumber invoiceDate customer netAmount paidAmount creditAmount cancelledAt')
+        .populate('customer', 'storeName').sort({ invoiceDate: -1, _id: -1 }).lean();
+      if (req.query.page) bills.skip((page - 1) * pageSize).limit(pageSize + 1);
+      const data = await bills;
+      return res.json({ success: true, hasMore: Boolean(req.query.page) && data.length > pageSize,
+        data: req.query.page ? data.slice(0, pageSize) : data });
+    }
 
     const bills = await SalesBill.find(query)
       .populate('customer', 'storeName ownerName phone address routeArea drugLicenseNo creditLimit currentBalance')
@@ -82,55 +114,44 @@ export const createSalesBill = async (req, res, next) => {
 
     validateItems(items);
     validatePayment(paymentMode, paidAmount, Infinity);
-    if (!items || items.length === 0) {
-      return res.status(400).json({ success: false, message: 'Invoice must contain at least one medicine' });
-    }
-
-    const customer = await Customer.findById(customerId);
-    if (!customer || !customer.isActive) {
-      return res.status(404).json({ success: false, message: 'Medical store / customer not found' });
-    }
-
-    // Pre-validate medicines + whole-box quantities before touching stock/ledger
-    for (const item of items) {
-      wholeQuantity(item.bonusBoxes, 'Bonus boxes');
+    const requested = items.map(item => {
+      const billableBoxes = wholeQuantity(item.boxes, 'Boxes');
+      const bonusBoxes = wholeQuantity(item.bonusBoxes, 'Bonus boxes');
+      if (!billableBoxes || !Number.isSafeInteger(billableBoxes + bonusBoxes)) {
+        throw Object.assign(new Error('Enter at least one paid whole box and a valid total quantity.'), { statusCode: 400 });
+      }
       percentage(item.discountPercent);
       if (item.tpPriceBox != null) nonNegative(item.tpPriceBox, 'Sale price');
-      const medicine = await Medicine.findById(item.medicineId);
-      if (!medicine || !medicine.isActive) {
-        return res.status(400).json({ success: false, message: `Medicine ${item.medicineId} not found` });
-      }
-      const billableBoxes = quantityToBoxes({ boxes: item.boxes }, medicine.packaging);
-      const bonusBoxes = Math.floor(Number(item.bonusBoxes) || 0);
-      if (!Number.isInteger(Number(item.boxes)) || billableBoxes <= 0) {
-        return res.status(400).json({ success: false, message: `Please enter whole boxes (at least 1) for medicine ${medicine.brandName}` });
-      }
-      if (bonusBoxes < 0) {
-        return res.status(400).json({ success: false, message: `Invalid bonus boxes for medicine ${medicine.brandName}` });
-      }
-    }
+      return { ...item, billableBoxes, bonusBoxes };
+    });
 
     const result = await withTransaction(async (session) => {
+      const customer = await withSession(Customer.findById(customerId).select('currentBalance creditLimit isActive'), session);
+      if (!customer?.isActive) {
+        throw Object.assign(new Error('Medical store / customer not found'), { statusCode: 404 });
+      }
+      const medicineIds = [...new Set(requested.map(item => String(item.medicineId).toLowerCase()))];
+      if (medicineIds.some(id => !/^[a-f0-9]{24}$/.test(id))) {
+        throw Object.assign(new Error('Choose a valid medicine for every invoice line.'), { statusCode: 400 });
+      }
+      const medicines = await withSession(Medicine.find({ _id: { $in: medicineIds } })
+        .select('brandName strength pricing isActive'), session);
+      const catalog = new Map(medicines.map(medicine => [String(medicine._id), medicine]));
       let calculatedGross = 0;
       let calculatedDiscount = 0;
       let totalCostOfGoodsSold = 0;
       const processedItems = [];
 
       // 1. Process items and allocate stock via FEFO (auto or manual batch)
-      for (const item of items) {
-        const medicine = await withSession(Medicine.findById(item.medicineId), session);
-        if (!medicine) {
+      for (const item of requested) {
+        const medicine = catalog.get(String(item.medicineId).toLowerCase());
+        if (!medicine?.isActive) {
           throw Object.assign(new Error(`Medicine ${item.medicineId} not found`), { statusCode: 400 });
         }
 
         // Total whole boxes requested (billable) + free scheme bonus boxes
-        const billableBoxes = quantityToBoxes({ boxes: item.boxes }, medicine.packaging);
-        const bonusBoxes = Math.floor(Number(item.bonusBoxes) || 0);
+        const { billableBoxes, bonusBoxes } = item;
         const totalBoxesToDeduct = billableBoxes + bonusBoxes;
-
-        if (totalBoxesToDeduct <= 0) {
-          throw Object.assign(new Error(`Invalid quantity for medicine ${medicine.brandName}`), { statusCode: 400 });
-        }
 
         // FEFO auto-allocation across batches (or manual batch override)
         const batchAllocations = await allocateBatchesFEFO(
@@ -242,6 +263,7 @@ export const createSalesBill = async (req, res, next) => {
       return { salesBill, creditWarning, itemCount: processedItems.length };
     });
 
+    await invalidateSalesStock();
     res.status(201).json({
       success: true,
       message: 'Sales invoice generated successfully',
@@ -265,6 +287,17 @@ export async function cancelSalesBill(req, res, next) {
     res.json({ success: true, data });
   } catch (error) {
     if (error.nextStep) return res.status(error.statusCode).json({ success: false, message: error.message, nextStep: error.nextStep });
+    return next(error);
+  }
+}
+
+export async function reviseSalesBill(req, res, next) {
+  try {
+    const bill = await reviseInvoice(req.params.id, req.body || {}, req.user._id);
+    res.json({ success: true, data: bill });
+  } catch (error) {
+    if (error.nextStep) return res.status(error.statusCode).json({ success: false, message: error.message, nextStep: error.nextStep });
+    if (/Insufficient|expired|damaged|Selected batch not found/i.test(error.message || '') && !error.statusCode) error.statusCode = 400;
     return next(error);
   }
 }

@@ -7,7 +7,8 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi
 const money = amount => 'Rs ' + amount.toLocaleString('en-PK', { maximumFractionDigits: 2 });
 const names = {
   sale: 'Sale', purchase: 'Purchase', payment_in: 'Store receipt', payment_out: 'Supplier payment',
-  sales_return: 'Sales return', purchase_return: 'Supplier return', adjustment: 'Ledger adjustment', expense: 'Expense'
+  sales_return: 'Sales return', purchase_return: 'Supplier return', adjustment: 'Ledger adjustment',
+  invoice_revision: 'Invoice correction', expense: 'Expense'
 };
 const pageSize = 25;
 

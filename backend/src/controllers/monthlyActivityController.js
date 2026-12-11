@@ -2,7 +2,7 @@ import Expense from '../models/Expense.js';
 import LedgerEntry from '../models/LedgerEntry.js';
 import { TRANSACTION_TYPES } from '../config/constants.js';
 
-const { SALE, PURCHASE, PAYMENT_IN, PAYMENT_OUT } = TRANSACTION_TYPES;
+const { SALE, PURCHASE, PAYMENT_IN, PAYMENT_OUT, INVOICE_REVISION } = TRANSACTION_TYPES;
 
 export async function getMonthlyActivity(req, res, next) {
   try {
@@ -19,7 +19,7 @@ export async function getMonthlyActivity(req, res, next) {
     };
     const [ledger, expenses] = await Promise.all([
       LedgerEntry.find({ date }).maxTimeMS(5000)
-        .select('date referenceNo transactionType debit credit partyType customer company paymentMethod description')
+        .select('date referenceNo transactionType debit credit partyType customer company paymentMethod description invoicePaidChange')
         .populate('customer', 'storeName').populate('company', 'name').lean(),
       Expense.find({ date }).maxTimeMS(5000).select('date title amount paymentMode paidTo').lean()
     ]);
@@ -33,8 +33,10 @@ export async function getMonthlyActivity(req, res, next) {
       method: entry.paymentMethod,
       debit: entry.debit,
       credit: entry.credit,
-      moneyIn: [SALE, PAYMENT_IN].includes(entry.transactionType) ? entry.credit || 0 : 0,
-      moneyOut: [PURCHASE, PAYMENT_OUT].includes(entry.transactionType) ? entry.debit || 0 : 0
+      moneyIn: entry.transactionType === INVOICE_REVISION ? Math.max(0, entry.invoicePaidChange || 0)
+        : [SALE, PAYMENT_IN].includes(entry.transactionType) ? entry.credit || 0 : 0,
+      moneyOut: entry.transactionType === INVOICE_REVISION ? Math.max(0, -(entry.invoicePaidChange || 0))
+        : [PURCHASE, PAYMENT_OUT].includes(entry.transactionType) ? entry.debit || 0 : 0
     }));
     for (const expense of expenses) {
       entries.push({

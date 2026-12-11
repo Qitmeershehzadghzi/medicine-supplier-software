@@ -39,6 +39,10 @@ export const getCustomerById = async (req, res, next) => {
     const customer = await Customer.findById(req.params.id);
     if (!customer) return res.status(404).json({ success: false, message: 'Medical Store not found' });
 
+    if (req.query.view === 'billing') {
+      return res.json({ success: true, data: customer });
+    }
+
     // Fetch recent unpaid bills
     const pendingBills = await SalesBill.find({
       customer: customer._id,

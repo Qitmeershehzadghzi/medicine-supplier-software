@@ -117,6 +117,7 @@ const salesBillSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  revision: { type: Number, default: 0 },
   cancelledAt: Date,
   cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   cancellationReason: String,
@@ -127,5 +128,9 @@ const salesBillSchema = new mongoose.Schema({
 }, {
   timestamps: true
 });
+
+salesBillSchema.index({ invoiceDate: -1, _id: -1 });
+salesBillSchema.index({ customer: 1, invoiceDate: -1, _id: -1 });
+salesBillSchema.index({ biller: 1, invoiceDate: -1, _id: -1 });
 
 export default mongoose.model('SalesBill', salesBillSchema);

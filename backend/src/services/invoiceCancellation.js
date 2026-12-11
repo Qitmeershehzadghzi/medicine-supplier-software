@@ -3,7 +3,7 @@ import DeliverySheet from '../models/DeliverySheet.js';
 import LedgerEntry from '../models/LedgerEntry.js';
 import ReturnClaim from '../models/ReturnClaim.js';
 import SalesBill from '../models/SalesBill.js';
-import { postCustomerTransaction } from './ledgerService.js';
+import { lockCustomerSales, postCustomerTransaction } from './ledgerService.js';
 import { recordAudit } from './auditService.js';
 import { deleteCache } from './cacheService.js';
 import { withSession, withTransaction } from '../utils/withTransaction.js';
@@ -35,44 +35,64 @@ export function cancellationStock(items) {
   return quantities;
 }
 
+export async function assertInvoiceCanChange(bill, session) {
+  if (!bill) throw reject("Invoice not found.", "Refresh Sales & Invoices and reopen the invoice from the list.", 404);
+  if (bill.cancelledAt) throw reject("Invoice is already cancelled.", "Refresh the invoice list and check the existing reversal in Audit Log.");
+  if (bill.deliveryStatus !== 'pending' || await withSession(DeliverySheet.exists({ 'invoices.salesBill': bill._id }), session)) {
+    throw reject("The invoice is on a dispatch or has already left the warehouse.", "Open Delivery & Collections and confirm the shipment status. Use Returns & Claims if the goods were delivered.");
+  }
+  const initialCredit = Math.round((bill.netAmount - bill.paidAmount) * 100) / 100;
+  if (initialCredit !== bill.creditAmount) throw reject("The invoice has later collections that require reconciliation.", "Open Party Statements and reconcile the later payment with the owner before changing this invoice.");
+  const stock = cancellationStock(bill.items);
+  await lockCustomerSales(bill.customer, session);
+  const matchedReturn = await withSession(ReturnClaim.exists({
+    customer: bill.customer, returnType: 'sales_return', status: { $nin: ['draft', 'rejected'] },
+    claimDate: { $gte: bill.invoiceDate },
+    $or: Array.from(stock.values(), batch => ({
+      items: { $elemMatch: { medicine: batch.medicine, batchNumber: batch.batchNumber } }
+    }))
+  }), session);
+  if (matchedReturn) throw reject("A matching return exists. Reconcile the return before changing the invoice.", "Open Returns & Claims and review the matching return and credit note with the owner.");
+  return stock;
+}
+
+export async function restoreInvoiceStock(batchId, batch, session) {
+  const result = await BatchStock.updateOne({
+    _id: batchId, medicine: batch.medicine, batchNumber: batch.batchNumber
+  }, { $inc: { totalBoxesAvailable: batch.quantity } }, { session });
+  if (result.matchedCount !== 1) throw reject("An original batch could not be matched.", "Find the original medicine and batch in Stock & Reorder. Reconcile the missing or changed batch with the owner.");
+}
+
+export async function assertInvoiceLedger(bill, session) {
+  const entries = await withSession(LedgerEntry.find({
+    customer: bill.customer, transactionType: { $in: ['sale', 'invoice_revision'] }, referenceNo: bill.invoiceNumber
+  }).select('transactionType debit credit invoiceNetChange invoicePaidChange').lean(), session);
+  const sales = entries.filter(entry => entry.transactionType === 'sale');
+  let net = sales[0]?.debit ?? 0;
+  let paid = sales[0]?.credit ?? 0;
+  for (const entry of entries) {
+    if (entry.transactionType !== 'invoice_revision') continue;
+    net += entry.invoiceNetChange;
+    paid += entry.invoicePaidChange;
+  }
+  if (sales.length > 1 || Math.round(net * 100) !== Math.round(bill.netAmount * 100) ||
+      Math.round(paid * 100) !== Math.round(bill.paidAmount * 100)) {
+    throw reject("The original invoice ledger entry could not be reconciled.", "Open the store party statement and compare the sale entry with the original invoice before retrying.");
+  }
+}
+
 export async function cancelInvoice(id, text, actor) {
   const reason = cancellationReason(text);
   const invoice = await withTransaction(async session => {
     const bill = await withSession(SalesBill.findById(id), session);
-    if (!bill) throw reject("Invoice not found.", "Refresh Sales & Invoices and reopen the invoice from the list.", 404);
-    if (bill.cancelledAt) throw reject("Invoice is already cancelled.", "Refresh the invoice list and check the existing reversal in Audit Log.");
-    if (bill.deliveryStatus !== 'pending' || await withSession(DeliverySheet.exists({ 'invoices.salesBill': bill._id }), session)) {
-      throw reject("The invoice is on a dispatch or has already left the warehouse.", "Open Delivery & Collections and confirm the shipment status. Use Returns & Claims if the goods were delivered.");
-    }
-    const initialCredit = Math.round((bill.netAmount - bill.paidAmount) * 100) / 100;
-    if (initialCredit !== bill.creditAmount) throw reject("The invoice has later collections that require reconciliation.", "Open Party Statements and reconcile the later payment with the owner before reversing this invoice.");
-    const stock = cancellationStock(bill.items);
-    const matchedReturn = await withSession(ReturnClaim.exists({
-      customer: bill.customer, returnType: 'sales_return', status: { $nin: ['draft', 'rejected'] },
-      claimDate: { $gte: bill.invoiceDate },
-      $or: Array.from(stock.values(), batch => ({
-        items: { $elemMatch: { medicine: batch.medicine, batchNumber: batch.batchNumber } }
-      }))
-    }), session);
-    if (matchedReturn) throw reject("A matching return exists. Reconcile the return before cancelling.", "Open Returns & Claims and review the matching return and credit note with the owner.");
-
+    const stock = await assertInvoiceCanChange(bill, session);
+    await assertInvoiceLedger(bill, session);
     const before = bill.toObject();
-    for (const [batchId, batch] of stock) {
-      const result = await BatchStock.updateOne({
-        _id: batchId, medicine: batch.medicine, batchNumber: batch.batchNumber
-      }, { $inc: { totalBoxesAvailable: batch.quantity } }, { session });
-      if (result.matchedCount !== 1) throw reject("An original batch could not be matched.", "Find the original medicine and batch in Stock & Reorder. Reconcile the missing or changed batch with the owner.");
-    }
+    for (const [batchId, batch] of stock) await restoreInvoiceStock(batchId, batch, session);
     if (bill.netAmount > 0) {
-      const entries = await withSession(LedgerEntry.find({
-        customer: bill.customer, transactionType: 'sale', referenceNo: bill.invoiceNumber
-      }).limit(2), session);
-      if (entries.length !== 1 || entries[0].debit !== bill.netAmount || entries[0].credit !== bill.paidAmount) {
-        throw reject("The original invoice ledger entry could not be reconciled.", "Open the store party statement and compare the sale entry with the original invoice before retrying.");
-      }
       await postCustomerTransaction({
         customerId: bill.customer, transactionType: 'adjustment', referenceNo: `VOID-${bill.invoiceNumber}`,
-        credit: entries[0].debit, debit: entries[0].credit,
+        credit: bill.netAmount, debit: bill.paidAmount,
         description: `Invoice cancelled: ${reason}`, recordedBy: actor, session
       });
     }

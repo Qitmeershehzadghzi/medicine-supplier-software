@@ -11,19 +11,20 @@ export const initRedis = () => {
   try {
     redisClient = new Redis(redisUrl, {
       maxRetriesPerRequest: 1,
-      retryStrategy: () => null, // Don't loop endlessly if local redis is off
+      connectTimeout: 1500,
+      commandTimeout: 350,
+      retryStrategy: attempt => attempt <= 3 ? 250 * attempt : null,
       enableOfflineQueue: false
     });
 
-    redisClient.on('connect', () => {
+    redisClient.on('ready', () => {
+      memoryCache.clear();
       isRedisConnected = true;
       console.log('[Redis] Connected to Redis successfully');
     });
 
-    redisClient.on('error', (err) => {
-      isRedisConnected = false;
-      // Suppress noisy continuous error logs, fallback active
-    });
+    redisClient.on('close', () => { isRedisConnected = false; });
+    redisClient.on('error', () => { /* A cache failure must not stop billing. */ });
   } catch (err) {
     isRedisConnected = false;
     console.log('[Redis] Using high-speed In-Memory Cache engine.');
@@ -66,13 +67,22 @@ export const setCache = async (key, value, ttlSeconds = 300) => {
 };
 
 export const deleteCache = async (patternOrKey) => {
+  const prefix = patternOrKey.endsWith('*') ? patternOrKey.slice(0, -1) : null;
+  if (prefix !== null) {
+    for (const key of memoryCache.keys()) if (key.startsWith(prefix)) memoryCache.delete(key);
+  } else {
+    memoryCache.delete(patternOrKey);
+  }
   try {
     if (isRedisConnected && redisClient) {
-      if (patternOrKey.includes('*')) {
-        const keys = await redisClient.keys(patternOrKey);
-        if (keys.length > 0) {
-          await redisClient.del(...keys);
-        }
+      if (prefix !== null) {
+        let cursor = '0';
+        // SCAN keeps unrelated requests responsive even with a large Redis keyspace.
+        do {
+          const [next, keys] = await redisClient.scan(cursor, 'MATCH', patternOrKey, 'COUNT', 100);
+          if (keys.length) await redisClient.del(...keys);
+          cursor = next;
+        } while (cursor !== '0');
       } else {
         await redisClient.del(patternOrKey);
       }
@@ -82,15 +92,4 @@ export const deleteCache = async (patternOrKey) => {
     // fallback
   }
 
-  // Memory cache deletion
-  if (patternOrKey.includes('*')) {
-    const prefix = patternOrKey.replace('*', '');
-    for (const k of memoryCache.keys()) {
-      if (k.startsWith(prefix)) {
-        memoryCache.delete(k);
-      }
-    }
-  } else {
-    memoryCache.delete(patternOrKey);
-  }
 };

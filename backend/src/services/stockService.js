@@ -70,10 +70,14 @@ export const deductSalesStock = async (batchStockId, boxesToDeduct, session = nu
   }, { $inc: { totalBoxesAvailable: -boxesToDeduct } }, { returnDocument: 'after', ...(session ? { session } : {}) });
   if (!batch) throw Object.assign(new Error('Insufficient, expired or damaged stock; refresh and retry'), { statusCode: 400 });
 
-  await deleteCache(`batches:${batch.medicine}`);
-  await deleteCache('medicines:*');
+  // Transaction callers invalidate shared reads after commit.
+  if (!session) await invalidateSalesStock();
   return batch;
 };
+
+export async function invalidateSalesStock() {
+  await Promise.all(['batches:*', 'medicines:*', 'customers:*'].map(deleteCache));
+}
 
 /**
  * Adjust Damaged or Leaked Stock (whole boxes)
@@ -97,20 +101,25 @@ export const recordDamagedStock = async (batchStockId, damagedBoxes, reason = 'L
 };
 
 /**
- * Check Medicines below Reorder Level (sellable boxes only)
+ * Get sellable totals for a catalog in one query.
  */
+export async function getSellableStockCounts(medicineIds) {
+  if (!medicineIds.length) return new Map();
+  const totals = await BatchStock.aggregate([
+    { $match: { medicine: { $in: medicineIds }, totalBoxesAvailable: { $gt: 0 },
+      isDamaged: false, expiryDate: { $gt: new Date() } } },
+    { $group: { _id: '$medicine', totalStockBoxes: { $sum: '$totalBoxesAvailable' }, activeBatchesCount: { $sum: 1 } } }
+  ]);
+  return new Map(totals.map(row => [String(row._id), row]));
+}
+
 export const getLowStockMedicines = async () => {
   const medicines = await Medicine.find({ isActive: true }).populate('company');
+  const totals = await getSellableStockCounts(medicines.map(medicine => medicine._id));
   const lowStockList = [];
 
   for (const med of medicines) {
-    const batches = await BatchStock.find({
-      medicine: med._id,
-      totalBoxesAvailable: { $gt: 0 },
-      isDamaged: false,
-      expiryDate: { $gt: new Date() }
-    });
-    const currentStockBoxes = batches.reduce((sum, b) => sum + b.totalBoxesAvailable, 0);
+    const currentStockBoxes = totals.get(String(med._id))?.totalStockBoxes ?? 0;
 
     if (currentStockBoxes <= med.reorderLevelBoxes) {
       lowStockList.push({

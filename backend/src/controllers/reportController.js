@@ -24,55 +24,39 @@ export const getDashboardSummary = async (req, res, next) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // 1. Today's sales
-    const todayBills = await SalesBill.find({ cancelledAt: null, invoiceDate: { $gte: today } });
-    const todaySales = todayBills.reduce((sum, b) => sum + b.netAmount, 0);
-    const todayProfit = todayBills.reduce((sum, b) => sum + (b.totalProfit || 0), 0);
-    const todayInvoicesCount = todayBills.length;
-
-    // 2. Receivables & Payables
-    const customers = await Customer.find({ isActive: true });
-    const totalReceivables = customers.reduce((sum, c) => sum + Math.max(0, c.currentBalance || 0), 0);
-
-    const companies = await Company.find({ isActive: true });
-    const totalPayables = companies.reduce((sum, c) => sum + Math.max(0, c.currentBalance || 0), 0);
-
-    // 3. Total Active Inventory Value (sellable stock only: not expired / damaged)
-    const batches = await BatchStock.find({
-      totalBoxesAvailable: { $gt: 0 },
-      isDamaged: false,
-      expiryDate: { $gt: new Date() }
-    });
-    const totalInventoryValue = batches.reduce((sum, b) => sum + (b.totalBoxesAvailable * b.costPriceBox), 0);
-    const totalInventoryBoxes = batches.reduce((sum, b) => sum + b.totalBoxesAvailable, 0);
-
-    // 4. Expiry / Low stock counters
     const now = new Date();
     const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-    const nearExpiryCount = await BatchStock.countDocuments({
-      totalBoxesAvailable: { $gt: 0 },
-      expiryDate: { $gt: now, $lte: in30Days }
-    });
-    const expiredCount = await BatchStock.countDocuments({
-      totalBoxesAvailable: { $gt: 0 },
-      expiryDate: { $lte: now }
-    });
-
-    // 5. Today's Expenses
-    const todayExpensesList = await Expense.find({ date: { $gte: today } });
-    const todayExpenses = todayExpensesList.reduce((sum, e) => sum + e.amount, 0);
+    const balanceTotal = model => model.aggregate([
+      { $match: { isActive: true, currentBalance: { $gt: 0 } } },
+      { $group: { _id: null, total: { $sum: '$currentBalance' } } }
+    ]);
+    const [[sales], [customers], [companies], [inventory], nearExpiryCount, expiredCount, [expenses]] = await Promise.all([
+      SalesBill.aggregate([
+        { $match: { cancelledAt: null, invoiceDate: { $gte: today } } },
+        { $group: { _id: null, amount: { $sum: '$netAmount' }, profit: { $sum: '$totalProfit' }, count: { $sum: 1 } } }
+      ]),
+      balanceTotal(Customer),
+      balanceTotal(Company),
+      BatchStock.aggregate([
+        { $match: { totalBoxesAvailable: { $gt: 0 }, isDamaged: false, expiryDate: { $gt: now } } },
+        { $group: { _id: null, value: { $sum: { $multiply: ['$totalBoxesAvailable', '$costPriceBox'] } }, boxes: { $sum: '$totalBoxesAvailable' } } }
+      ]),
+      BatchStock.countDocuments({ totalBoxesAvailable: { $gt: 0 }, expiryDate: { $gt: now, $lte: in30Days } }),
+      BatchStock.countDocuments({ totalBoxesAvailable: { $gt: 0 }, expiryDate: { $lte: now } }),
+      Expense.aggregate([{ $match: { date: { $gte: today } } }, { $group: { _id: null, total: { $sum: '$amount' } } }])
+    ]);
 
     res.json({
       success: true,
       data: {
-        todaySales,
-        todayProfit,
-        todayInvoicesCount,
-        todayExpenses,
-        totalReceivables,
-        totalPayables,
-        totalInventoryValue,
-        totalInventoryBoxes,
+        todaySales: sales?.amount ?? 0,
+        todayProfit: sales?.profit ?? 0,
+        todayInvoicesCount: sales?.count ?? 0,
+        todayExpenses: expenses?.total ?? 0,
+        totalReceivables: customers?.total ?? 0,
+        totalPayables: companies?.total ?? 0,
+        totalInventoryValue: inventory?.value ?? 0,
+        totalInventoryBoxes: inventory?.boxes ?? 0,
         nearExpiryCount,
         expiredCount
       }

@@ -123,6 +123,8 @@ resetting its password revokes existing sessions. Operators can use billing,
 purchases and payments. Salesmen can read invoices and collections recorded by
 their own account. Mobile order booking is separate.
 
+Owners can open an invoice under **Sales & Invoices → Open invoice → Edit invoice** and correct the rate, discount, boxes, bonus boxes, medicine lines, or notes. A reason is required. Correcting a cash total requires the amount actually collected or refunded. Saved corrections preserve the invoice number, update stock and the ledger together, and label the revised PDF. A dispatched invoice, an invoice with a later collection, or one with a matching return requires reconciliation before editing.
+
 To cancel an invoice, open it under **Sales & Invoices** and enter a reason.
 Eligible invoices stay in history and are marked cancelled. Stock, ledger and
 audit changes commit in the same transaction. Invoices with dispatches,
