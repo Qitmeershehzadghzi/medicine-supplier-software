@@ -27,7 +27,6 @@ import {
   Receipt,
   FileText,
   Boxes,
-  ShieldCheck,
   CheckCircle2,
   Phone,
   BarChart3,
@@ -180,8 +179,11 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
   }, [paymentOpen, paymentParty, storeId]);
 
   useEffect(() => {
+    const isTypingTarget = (target) => target instanceof HTMLElement &&
+      (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
     const onKeyDown = (e) => {
       if (e.defaultPrevented || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+      if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
       if (e.key === 'F2') {
         e.preventDefault();
         setActiveTab('billing');
@@ -362,6 +364,11 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
       {activeTab === 'settings' && <BusinessSettings />}
       {activeTab === 'import' && <DataImport onSaved={fetchDashboardData} />}
 
+      {loading && !loadError && ['aging', 'fast_slow'].includes(activeTab) && (
+        <p role="status" className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--text-secondary)]">
+          Loading this screen…
+        </p>
+      )}
       {loadError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] p-3.5 text-sm text-[var(--danger-text)]">
           <span>{loadError}</span>

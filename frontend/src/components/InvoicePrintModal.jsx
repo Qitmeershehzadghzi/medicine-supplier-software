@@ -25,23 +25,25 @@ function InvoicePaper({ data, profile, format }) {
         <img src={profile.logo || defaultLogo} alt="" />
         <div>
           <h2>{profile.name}</h2>
-          <p>{profile.address}</p>
-          <p>{profile.phone}</p>
-          <p>Drug license {profile.license}</p>
+          {profile.address && <p>{profile.address}</p>}
+          {profile.phone && <p>{profile.phone}</p>}
+          {profile.license && <p>Drug license {profile.license}</p>}
         </div>
       </div>
-      <div className="invoice-paper-reference">
-        <strong>{data.cancelled ? 'Cancelled invoice' : 'Sales invoice'}</strong>
-        <span>{data.reference}</span>
-        <span>{data.date}</span>
-        {data.revision && <span>{data.revision}</span>}
+      <div className="invoice-paper-reference" data-cancelled={data.cancelled || undefined}>
+        <span className="invoice-paper-label">{data.cancelled ? 'Cancelled invoice' : 'Sales invoice'}</span>
+        <strong>{data.reference}</strong>
+        <div className="invoice-paper-meta">
+          <span>{data.date}</span>
+          {data.revision && <span>{data.revision}</span>}
+        </div>
       </div>
     </header>
     <div className="invoice-bill-to">
       <div><span>Bill to</span><strong>{data.customer.storeName || 'Medical store'}</strong>
         {data.customer.address && <p>{data.customer.address}</p>}
         {data.customer.phone && <p>{data.customer.phone}</p>}</div>
-      <div><span>Payment</span><strong>{data.payment}</strong></div>
+      <div className="invoice-payment"><span>Payment method</span><strong>{data.payment}</strong></div>
     </div>
     <div className="invoice-paper-table">
       <table>
@@ -49,7 +51,7 @@ function InvoicePaper({ data, profile, format }) {
           <th scope="col">Medicine</th>
           {!thermal && <th scope="col">Batch / expiry</th>}
           <th scope="col">Boxes</th>
-          {!thermal && <th scope="col">Rate</th>}
+          {!thermal && <th scope="col">Rate / box</th>}
           {!thermal && <th scope="col">Discount</th>}
           <th scope="col">Amount</th>
         </tr></thead>
@@ -57,7 +59,7 @@ function InvoicePaper({ data, profile, format }) {
           <tr key={index}>
             <td><strong>{item.name}</strong>{thermal && <small>{item.batch} · {item.expiry}</small>}</td>
             {!thermal && <td>{item.batch}<small>{item.expiry}</small></td>}
-            <td>{item.boxes}{item.bonus > 0 && <small>+{item.bonus} free</small>}</td>
+            <td>{item.boxes}{item.bonus > 0 && <small className="invoice-bonus">+{item.bonus} free</small>}</td>
             {!thermal && <td>{item.rate}</td>}
             {!thermal && <td>{item.discount}</td>}
             <td className="font-bold">{item.total}</td>
@@ -65,12 +67,14 @@ function InvoicePaper({ data, profile, format }) {
         ))}</tbody>
       </table>
     </div>
-    <dl className="invoice-totals">
-      {data.totals.map(([label, value]) => <div key={label} data-total={label === 'Invoice total' || undefined}>
-        <dt>{label}</dt><dd>{value}</dd>
-      </div>)}
-    </dl>
-    {data.notes && <p className="invoice-notes"><strong>Notes</strong><br />{data.notes}</p>}
+    <div className="invoice-paper-summary">
+      <dl className="invoice-totals">
+        {data.totals.map(([label, value]) => <div key={label} data-total={label === 'Invoice total' || undefined}>
+          <dt>{label}</dt><dd>{value}</dd>
+        </div>)}
+      </dl>
+      {data.notes && <div className="invoice-notes"><strong>Notes</strong><p>{data.notes}</p></div>}
+    </div>
   </article>;
 }
 

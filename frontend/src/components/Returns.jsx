@@ -16,7 +16,9 @@ export default function Returns({ customers, companies, onSaved }) {
   useEffect(() => { refresh(); }, []);
   const selected = batches.find(b => b._id === batchId);
   const submit = async e => {
-    e.preventDefault(); setBusy(true); setMessage('');
+    e.preventDefault(); setMessage('');
+    if (!selected?.medicine) { setMessage('This batch has no medicine record, so it cannot be returned. Refresh and choose another batch.'); return; }
+    setBusy(true);
     try {
       const { data } = await api.post(`/returns/${type}-return`, {
         [type === 'sales' ? 'customerId' : 'companyId']: party,

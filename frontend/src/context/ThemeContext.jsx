@@ -6,10 +6,12 @@ const STORAGE_KEY = 'pharmadistro_theme';
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem(STORAGE_KEY) || 'light';
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) return stored;
     } catch {
-      return 'light';
+      // Fall through to the system preference when storage is unavailable
     }
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
   useEffect(() => {
