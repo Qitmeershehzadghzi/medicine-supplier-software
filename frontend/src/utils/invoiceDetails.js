@@ -2,7 +2,7 @@ const currency = new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maxi
 const documentDate = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Karachi', day: '2-digit', month: '2-digit', year: 'numeric'
 });
-const paymentLabels = { cash: 'Cash', credit: 'Credit', online: 'Bank transfer', cheque: 'Cheque' };
+const paymentLabels = { cash: 'Cash', credit: 'Credit', online: 'Bank transfer', bank_transfer: 'Bank transfer', cheque: 'Cheque' };
 
 export const invoiceMoney = value => 'Rs ' + currency.format(Number(value ?? 0));
 export function invoiceDate(value) {

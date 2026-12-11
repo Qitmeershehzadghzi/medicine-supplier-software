@@ -3,6 +3,7 @@ import { BusinessProfileProvider } from './context/BusinessProfile';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AdminNavbar from './components/AdminNavbar';
+import ErrorBoundary from './components/ErrorBoundary';
 import AdminLogin from './pages/AdminLogin';
 import ShortcutsModal from './components/ShortcutsModal';
 import QuickTour from './components/QuickTour';
@@ -66,13 +67,15 @@ function Workspace() {
       <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
         <AdminNavbar onShowShortcuts={() => setShowShortcuts(true)} />
         <main>
-          <Suspense fallback={<p role="status" className="p-5 text-[var(--text-secondary)]">Opening your workspace…</p>}>
-            {user.workspaceRole === 'owner' ? (
-              <AdminDashboard activeTab={screen} query={location.searchParams} onShowTour={() => setShowTour(true)} />
-            ) : (
-              <StaffWorkspace role={user.workspaceRole} tab={screen} query={location.searchParams} />
-            )}
-          </Suspense>
+          <ErrorBoundary key={screen}>
+            <Suspense fallback={<p role="status" className="p-5 text-[var(--text-secondary)]">Opening your workspace…</p>}>
+              {user.workspaceRole === 'owner' ? (
+                <AdminDashboard activeTab={screen} query={location.searchParams} onShowTour={() => setShowTour(true)} />
+              ) : (
+                <StaffWorkspace role={user.workspaceRole} tab={screen} query={location.searchParams} />
+              )}
+            </Suspense>
+          </ErrorBoundary>
         </main>
         <ShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
         {showTour && <QuickTour isOpen onFinish={() => setShowTour(false)} />}

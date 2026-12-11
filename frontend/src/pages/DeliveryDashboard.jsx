@@ -25,18 +25,26 @@ export default function DeliveryDashboard() {
     fetchDeliverySheets();
   }, []);
 
+  useEffect(() => {
+    if (!activeInvoiceItem) return undefined;
+    const onKeyDown = (event) => { if (event.key === 'Escape') setActiveInvoiceItem(null); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeInvoiceItem]);
+
   const fetchDeliverySheets = async () => {
     setLoading(true);
     try {
       const res = await api.get('/delivery/sheets');
       if (res.data.success) {
-        setSheets(res.data.data);
-        if (res.data.data.length > 0) {
-          setSelectedSheet(res.data.data[0]);
-        }
+        const list = res.data.data || [];
+        setSheets(list);
+        // Keep the gate pass the user is viewing selected after a reload.
+        setSelectedSheet(previous => list.find(sheet => sheet._id === previous?._id) || list[0] || null);
+        setError('');
       }
     } catch (err) {
-      console.error(err);
+      setError(err.response?.data?.message || 'Could not load delivery sheets. Check the connection and retry.');
     } finally {
       setLoading(false);
     }
@@ -169,7 +177,11 @@ export default function DeliveryDashboard() {
           </span>
         </div>
 
-        {invoices.length === 0 ? (
+        {loading && !sheets.length ? (
+          <p role="status" className="text-xs text-[var(--text-secondary)] text-center py-8">Loading delivery sheets…</p>
+        ) : !selectedSheet ? (
+          <p className="text-xs text-[var(--text-muted)] text-center py-8">No delivery sheets yet. Create a route gate pass from the Warehouse screen, then it will appear here.</p>
+        ) : invoices.length === 0 ? (
           <p className="text-xs text-[var(--text-muted)] text-center py-8">No assigned invoices for this gate pass.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -179,7 +191,7 @@ export default function DeliveryDashboard() {
 
               return (
                 <div
-                  key={idx}
+                  key={inv._id || idx}
                   className={`p-4 rounded-2xl border transition ${
                     isDelivered
                       ? 'bg-[var(--bg-app)] border-[var(--success)]/30'
@@ -249,8 +261,9 @@ export default function DeliveryDashboard() {
       {/* Action Modal */}
       {activeInvoiceItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl w-full max-w-md p-6 space-y-4 shadow-[var(--shadow-lg)]">
-            <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+          <div role="dialog" aria-modal="true" aria-labelledby="delivery-dialog-title"
+            className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl w-full max-w-md p-6 space-y-4 shadow-[var(--shadow-lg)]">
+            <h3 id="delivery-dialog-title" className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
               <Truck className="w-4 h-4 text-[var(--primary)]" /> Delivery Status & Cash Entry
             </h3>
 

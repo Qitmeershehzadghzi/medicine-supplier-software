@@ -132,7 +132,7 @@ export default function WarehouseDashboard() {
         setGpRoute(prev => prev || firstRoute);
       }
     } catch (err) {
-      console.error(err);
+      setMsg({ type: 'error', text: err.response?.data?.message || 'Could not load gate pass data. Retry to refresh.' });
     }
   };
 
@@ -173,7 +173,7 @@ export default function WarehouseDashboard() {
       const res = await api.get('/returns?returnType=purchase_return');
       if (res.data.success) setReturnClaims(res.data.data);
     } catch (err) {
-      console.error(err);
+      setMsg({ type: 'error', text: err.response?.data?.message || 'Could not load return claims. Retry to refresh.' });
     }
   };
 

@@ -3,20 +3,26 @@ import { packPdf } from './imagePdf.js';
 
 const pageWidth = 595;
 const pageHeight = 842;
-const margin = 38;
+const margin = 36;
 const contentWidth = pageWidth - margin * 2;
-const teal = '#103a30';
-const ink = '#192b24';
-const muted = '#4a6056';
-const pale = '#edf5ef';
-const line = '#d5e3d8';
+const right = pageWidth - margin;
+const contentBottom = 770;
+const totalsHeight = 144;
+const teal = '#123b32';
+const accent = '#278770';
+const ink = '#172c27';
+const muted = '#4c625a';
+const pale = '#edf6f2';
+const line = '#d9e6df';
+const danger = '#9b2426';
 
-function text(ctx, value, x, y, { size = 10, weight = 400, color = ink, align = 'left' } = {}) {
+function text(ctx, value, x, y, { size = 10, weight = 400, color = ink, align = 'left', maxWidth } = {}) {
   ctx.textAlign = align;
   ctx.textBaseline = 'top';
   ctx.fillStyle = color;
   ctx.font = weight + ' ' + size + 'px Arial, sans-serif';
-  ctx.fillText(String(value ?? ''), x, y);
+  if (maxWidth) ctx.fillText(String(value ?? ''), x, y, maxWidth);
+  else ctx.fillText(String(value ?? ''), x, y);
 }
 
 function wrap(ctx, value, width, size = 10, weight = 400) {
@@ -71,8 +77,8 @@ function loadLogo(source) {
 }
 
 const columns = [
-  ['Medicine', 47, 'left'], ['Batch / expiry', 228, 'left'],
-  ['Boxes', 354, 'right'], ['Rate / box', 425, 'right'], ['Disc.', 468, 'right'], ['Amount', 548, 'right']
+  ['Medicine', 46, 'left'], ['Batch / expiry', 210, 'left'],
+  ['Boxes', 350, 'right'], ['Rate / box', 428, 'right'], ['Disc.', 474, 'right'], ['Amount', 549, 'right']
 ];
 
 export async function createInvoicePdf(invoice, profile) {
@@ -90,42 +96,53 @@ export async function createInvoicePdf(invoice, profile) {
     if (!ctx) throw new Error('PDF preview is unavailable in this browser.');
     ctx.scale(2, 2);
     box(ctx, 0, 0, pageWidth, pageHeight, '#ffffff');
-    box(ctx, 0, 0, pageWidth, 8, teal);
+    box(ctx, 0, 0, pageWidth, 5, teal);
+    box(ctx, 0, 0, 105, 5, accent);
     if (!first) {
-      text(ctx, profile.name, margin, 28, { size: 12, weight: 700, color: teal });
-      text(ctx, data.reference, pageWidth - margin, 28, { size: 11, align: 'right' });
-      y = 58;
+      text(ctx, profile.name, margin, 28, { size: 12, weight: 700, color: teal, maxWidth: 290 });
+      text(ctx, data.reference, right, 28, { size: 10, align: 'right', maxWidth: 210 });
+      box(ctx, margin, 49, contentWidth, 1, line);
+      y = 65;
       return;
     }
-    drawLogo(ctx, logo, margin, 33);
-    const brandX = logo ? 89 : margin;
-    let left = block(ctx, wrap(ctx, profile.name, 264, 17, 700), brandX, 35, { size: 17, weight: 700, color: teal });
-    for (const value of [profile.address, profile.phone, 'Drug license ' + profile.license]) {
-      if (value) left = block(ctx, wrap(ctx, value, 264), brandX, left, { color: muted });
+    if (logo) {
+      box(ctx, margin, 34, 48, 48, pale);
+      drawLogo(ctx, logo, margin + 4, 38);
     }
-    const right = pageWidth - margin;
-    text(ctx, data.cancelled ? 'CANCELLED INVOICE' : 'SALES INVOICE', right, 35,
-      { size: 12, weight: 700, color: data.cancelled ? '#9f2525' : teal, align: 'right' });
-    text(ctx, data.reference, right, 54, { size: 11, weight: 700, align: 'right' });
-    text(ctx, data.date, right, 71, { color: muted, align: 'right' });
-    if (data.revision) text(ctx, data.revision, right, 86, { color: muted, align: 'right' });
+    const brandX = logo ? margin + 60 : margin;
+    const brandWidth = 360 - brandX;
+    let brandBottom = block(ctx, wrap(ctx, profile.name, brandWidth, 19, 700), brandX, 34,
+      { size: 19, weight: 700, color: teal }) + 4;
+    const companyDetails = [profile.address, profile.phone, profile.license && 'Drug license ' + profile.license].filter(Boolean);
+    for (const value of companyDetails) {
+      brandBottom = block(ctx, wrap(ctx, value, brandWidth), brandX, brandBottom, { color: muted });
+    }
+    text(ctx, data.cancelled ? 'CANCELLED INVOICE' : 'SALES INVOICE', right, 34,
+      { size: 9, weight: 700, color: data.cancelled ? danger : accent, align: 'right' });
+    text(ctx, data.reference, right, 51, { size: 18, weight: 700, align: 'right', maxWidth: 182 });
+    text(ctx, data.date, right, 77, { color: muted, align: 'right' });
+    if (data.revision) text(ctx, data.revision, right, 94, { color: muted, align: 'right' });
 
-    const top = Math.max(left + 14, 102);
-    const customerLines = wrap(ctx, data.customer.storeName || 'Medical store', 310, 13, 700);
-    const contacts = [data.customer.address, data.customer.phone].filter(Boolean).flatMap(value => wrap(ctx, value, 310));
-    const height = 41 + customerLines.length * 17 + contacts.length * 14;
+    const top = Math.max(brandBottom + 18, data.revision ? 124 : 110);
+    const customerLines = wrap(ctx, data.customer.storeName || 'Medical store', 325, 13, 700);
+    const contacts = [data.customer.address, data.customer.phone].filter(Boolean).flatMap(value => wrap(ctx, value, 325));
+    const height = Math.max(64, 42 + customerLines.length * 17 + contacts.length * 14);
     box(ctx, margin, top, contentWidth, height, pale);
-    text(ctx, 'BILL TO', margin + 12, top + 11, { size: 8.5, weight: 700, color: teal });
-    const contactY = block(ctx, customerLines, margin + 12, top + 25, { size: 13, weight: 700 });
-    block(ctx, contacts, margin + 12, contactY, { color: muted });
-    text(ctx, 'PAYMENT', right - 12, top + 11, { size: 8.5, weight: 700, color: teal, align: 'right' });
-    text(ctx, data.payment, right - 12, top + 28, { weight: 700, align: 'right' });
-    y = top + height + 16;
+    box(ctx, margin, top, 3, height, accent);
+    text(ctx, 'BILL TO', margin + 15, top + 13, { size: 9, weight: 700, color: muted });
+    const contactY = block(ctx, customerLines, margin + 15, top + 29, { size: 13, weight: 700 });
+    block(ctx, contacts, margin + 15, contactY, { color: muted });
+    const paymentX = 414;
+    box(ctx, paymentX - 13, top + 13, 1, height - 26, line);
+    text(ctx, 'PAYMENT METHOD', paymentX, top + 13, { size: 9, weight: 700, color: muted });
+    text(ctx, data.payment, paymentX, top + 30, { size: 12, weight: 700 });
+    y = top + height + 21;
   }
 
   async function finishPage() {
     box(ctx, margin, 791, contentWidth, 1, line);
-    text(ctx, data.reference, margin, 802, { size: 8.5, color: muted });
+    text(ctx, [data.reference, data.revision].filter(Boolean).join('  /  '), margin, 802,
+      { size: 8.5, color: muted, maxWidth: 370 });
     text(ctx, 'Page ' + (pages.length + 1), pageWidth - margin, 802, { size: 8.5, color: muted, align: 'right' });
     const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .91));
     if (!jpeg || jpeg.type !== 'image/jpeg') throw new Error('Could not render the invoice PDF.');
@@ -134,55 +151,64 @@ export async function createInvoicePdf(invoice, profile) {
   }
 
   function heading() {
-    box(ctx, margin, y, contentWidth, 26, teal);
-    columns.forEach(([label, x, align]) => text(ctx, label, x, y + 8, { size: 9, align, color: '#ffffff', weight: 700 }));
-    y += 26;
+    box(ctx, margin, y, contentWidth, 28, teal);
+    columns.forEach(([label, x, align]) => text(ctx, label, x, y + 9, { size: 9, align, color: '#ffffff', weight: 700 }));
+    y += 28;
   }
 
   startPage(true);
   heading();
   for (let index = 0; index < data.rows.length; index++) {
     const row = data.rows[index];
-    const names = wrap(ctx, row.name, 169, 10, 700);
-    const batches = wrap(ctx, row.batch, 89).concat(row.expiry);
+    const names = wrap(ctx, row.name, 153, 10, 700);
+    const batches = wrap(ctx, row.batch, 87).concat(row.expiry);
     const height = Math.max(38, names.length * 14 + 16, batches.length * 14 + 15);
-    if (y + height > 770) {
+    const finalRow = index === data.rows.length - 1;
+    const reserve = finalRow && height + totalsHeight <= contentBottom - 93 ? totalsHeight : 0;
+    if (y + height + reserve > contentBottom) {
       await finishPage();
       startPage();
       heading();
     }
-    if (index % 2 === 1) box(ctx, margin, y, contentWidth, height, '#f5f8f5');
-    block(ctx, names, 47, y + 8, { weight: 700 });
-    block(ctx, batches, 228, y + 8, { color: muted });
-    text(ctx, String(row.boxes), 354, y + 8, { align: 'right', weight: 700 });
-    if (row.bonus) text(ctx, '+' + row.bonus + ' free', 354, y + 22, { size: 8, align: 'right', color: muted });
-    text(ctx, row.rate, 425, y + 8, { align: 'right' });
-    text(ctx, row.discount, 468, y + 8, { align: 'right' });
-    text(ctx, row.total, 548, y + 8, { align: 'right', weight: 700 });
+    if (index % 2 === 1) box(ctx, margin, y, contentWidth, height, '#f6faf8');
+    block(ctx, names, 46, y + 9, { weight: 700 });
+    block(ctx, batches, 210, y + 9, { color: muted });
+    text(ctx, row.boxes, 350, y + 9, { align: 'right', weight: 700, maxWidth: 48 });
+    if (row.bonus) text(ctx, '+' + row.bonus + ' free', 350, y + 23, { size: 8.5, align: 'right', color: accent, maxWidth: 48 });
+    text(ctx, row.rate, 428, y + 9, { align: 'right', maxWidth: 70 });
+    text(ctx, row.discount, 474, y + 9, { align: 'right', maxWidth: 39 });
+    text(ctx, row.total, 549, y + 9, { align: 'right', weight: 700, maxWidth: 68 });
     box(ctx, margin, y + height - 1, contentWidth, 1, line);
     y += height;
   }
 
-  if (y + 158 > 770) { await finishPage(); startPage(); }
-  y += 16;
-  const totalX = 314;
-  data.totals.forEach(([label, value], index) => {
+  if (y + totalsHeight > contentBottom) { await finishPage(); startPage(); }
+  y += 18;
+  const summaryY = y;
+  const totalX = 329;
+  box(ctx, totalX, y, right - totalX, 126, pale);
+  for (const [index, [label, value]] of data.totals.entries()) {
     const highlight = index === 2;
-    if (highlight) box(ctx, totalX, y, pageWidth - margin - totalX, 27, pale);
-    text(ctx, label, totalX + 10, y + 7, { size: highlight ? 12 : 10, weight: highlight ? 700 : 400 });
-    text(ctx, value, pageWidth - margin - 10, y + 7, { size: highlight ? 12 : 10, weight: 700, align: 'right', color: teal });
-    y += highlight ? 29 : 22;
-  });
+    const height = highlight ? 30 : 24;
+    const color = highlight ? '#ffffff' : teal;
+    if (highlight) box(ctx, totalX, y, right - totalX, height, teal);
+    text(ctx, label, totalX + 12, y + 7, { size: highlight ? 12 : 10, weight: highlight || index === 4 ? 700 : 400, color });
+    text(ctx, value, right - 12, y + 7, { size: highlight ? 12 : 10, weight: 700, align: 'right', color, maxWidth: 109 });
+    y += height;
+  }
   if (data.notes) {
-    y += 12;
-    const notes = wrap(ctx, data.notes, contentWidth);
-    if (y + 32 > 770) { await finishPage(); startPage(); }
-    text(ctx, 'Notes', margin, y, { weight: 700 });
-    y += 17;
-    for (const note of notes) {
-      if (y + 14 > 770) { await finishPage(); startPage(); }
-      text(ctx, note, margin, y, { color: muted });
-      y += 14;
+    let noteY = summaryY + 5;
+    text(ctx, 'Notes', margin, noteY, { weight: 700, color: teal });
+    noteY += 18;
+    for (const note of wrap(ctx, data.notes, totalX - margin - 18)) {
+      if (noteY + 14 > contentBottom) {
+        await finishPage();
+        startPage();
+        text(ctx, 'Notes (continued)', margin, y, { weight: 700, color: teal });
+        noteY = y + 18;
+      }
+      text(ctx, note, margin, noteY, { color: muted });
+      noteY += 14;
     }
   }
   await finishPage();
