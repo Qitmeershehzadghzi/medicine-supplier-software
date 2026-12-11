@@ -70,8 +70,10 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
   // Active medicine entry line
   const [selectedMedicineId, setSelectedMedicineId] = useState('');
   const [selectedMedicine, setSelectedMedicine] = useState(null);
-  const [availableBatches, setAvailableBatches] = useState([]);
+  const [availableBatches, setAvailableBatches] = useState(null);
   const [checkingBatches, setCheckingBatches] = useState(false);
+  const [batchLookup, setBatchLookup] = useState(0);
+  const [batchError, setBatchError] = useState(false);
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [boxQty, setBoxQty] = useState('');
   const [bonusBoxes, setBonusBoxes] = useState('');
@@ -119,44 +121,38 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
 
   // Load initial stores and medicines
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     async function loadData() {
-      try {
-        const [cRes, mRes] = await Promise.all([api.get('/customers'), api.get('/medicines')]);
-        if (!active) return;
-
-        const custList = cRes.data?.data || [];
-        const medList = mRes.data?.data || [];
-        setCustomers(custList);
-        setMedicines(medList);
-
-        const initialStore = custList.find(customer => customer._id === initialStoreId);
-
-        if (initialStore) {
-          selectStore(initialStore._id, custList, false);
-        }
-      } catch {
-        if (active) {
-          setError('Could not load stores and medicines. Check your connection and try again.');
-        }
-      }
+      const { signal } = controller;
+      await Promise.all([
+        api.get('/customers', { signal }).then(({ data }) => {
+          if (signal.aborted) return;
+          const list = data.data || [];
+          setCustomers(list);
+          if (list.some(customer => customer._id === initialStoreId)) selectStore(initialStoreId, list, false);
+        }),
+        api.get('/medicines', { signal }).then(({ data }) => { if (!signal.aborted) setMedicines(data.data || []); })
+      ]).catch(() => {
+        if (!signal.aborted) setError('Could not load all billing data. Reopen billing to retry.');
+      });
     }
     loadData();
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [initialStoreId]);
 
   useEffect(() => {
-    if (!selectedMedicineId) return;
+    if (!selectedMedicineId || !batchLookup) return;
     const controller = new AbortController();
     setCheckingBatches(true);
+    setBatchError(false);
     api.get('/medicines/' + selectedMedicineId + '/batches', { signal: controller.signal })
-      .then(({ data }) => setAvailableBatches(data.data || []))
-      .catch(() => { if (!controller.signal.aborted) setAvailableBatches(null); })
+      .then(({ data }) => { if (!controller.signal.aborted) setAvailableBatches(data.data || []); })
+      .catch(() => { if (!controller.signal.aborted) setBatchError(true); })
       .finally(() => { if (!controller.signal.aborted) setCheckingBatches(false); });
     return () => controller.abort();
-  }, [selectedMedicineId]);
+  }, [selectedMedicineId, batchLookup]);
 
   const selectStore = async (id, list = customers, focusMed = true) => {
     setSelectedCustomerId(id);
@@ -165,17 +161,15 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
 
     const fallback = list.find((c) => c._id === id) || null;
     setSelectedCustomer(fallback);
+    if (focusMed) setTimeout(() => medSearchRef.current?.focus(), 40);
 
     try {
-      const res = await api.get(`/customers/${id}`);
+      const res = await api.get(`/customers/${id}`, { params: { view: 'billing' } });
       if (res.data?.success) setSelectedCustomer(current => current?._id === id ? res.data.data : current);
     } catch {
       // keep fallback
     }
 
-    if (focusMed) {
-      setTimeout(() => medSearchRef.current?.focus(), 40);
-    }
   };
 
   const handleSelectMedicine = (medId) => {
@@ -183,7 +177,9 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
     if (!med || selectedMedicineId === medId) return;
 
     setSelectedMedicineId(medId);
-    setCheckingBatches(true);
+    setCheckingBatches(false);
+    setBatchLookup(0);
+    setBatchError(false);
     setSelectedMedicine(med);
     setSelectedBatchId('');
     setAvailableBatches(null);
@@ -211,7 +207,6 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
   };
 
   const handleAddToCart = () => {
-    if (checkingBatches) return;
     if (!selectedMedicine) {
       setError('Pick a medicine first, then enter the quantity.');
       medSearchRef.current?.focus();
@@ -279,7 +274,10 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
     // Clear and jump right back to Medicine search for next item
     setSelectedMedicineId('');
     setSelectedMedicine(null);
-    setAvailableBatches([]);
+    setAvailableBatches(null);
+    setBatchLookup(0);
+    setBatchError(false);
+    setCheckingBatches(false);
     setSelectedBatchId('');
     setBoxQty('');
     setBonusBoxes('');
@@ -599,7 +597,7 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
                 size="md"
                 icon={Plus}
                 shortcut="Enter"
-                disabled={!selectedMedicineId || checkingBatches}
+                disabled={!selectedMedicineId}
                 onClick={handleAddToCart}
               >
                 Add medicine
@@ -660,7 +658,7 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
                       onChange={(e) => setBonusBoxes(e.target.value)}
                       placeholder="0"
                     />
-                    <Select
+                    {availableBatches ? <Select
                       label="Batch (FEFO Auto)"
                       value={selectedBatchId}
                       onChange={(e) => setSelectedBatchId(e.target.value)}
@@ -672,7 +670,12 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
                           {new Date(b.expiryDate).toLocaleDateString('en-PK')})
                         </option>
                       ))}
-                    </Select>
+                    </Select> : <div className="space-y-1 self-end">
+                      <Button variant="secondary" disabled={checkingBatches} onClick={() => setBatchLookup(current => current + 1)}>
+                        {checkingBatches ? 'Loading batches…' : batchError ? 'Retry batch lookup' : 'Choose a specific batch'}
+                      </Button>
+                      {batchError && <p role="alert" className="text-sm text-[var(--danger-text)]">Could not load batches. Automatic allocation is still available.</p>}
+                    </div>}
                   </div>
                 )}
               </div>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { packPdf } from '../src/utils/imagePdf.js';
-import { invoiceDetails } from '../src/utils/invoiceDetails.js';
+import { invoiceDetails, invoiceFilename } from '../src/utils/invoiceDetails.js';
 import { createInvoicePdf } from '../src/utils/invoicePdf.js';
 
 const invoice = {
@@ -22,6 +22,9 @@ test('invoice presentation uses saved names, totals, and the Pakistan calendar',
   assert.equal(data.rows[0].name, 'Recorded brand 500 mg');
   assert.equal(data.rows[0].bonus, 2);
   assert.deepEqual(data.totals.at(-1), ['Outstanding', 'Rs 900.00']);
+  const corrected = { ...invoice, revision: 2 };
+  assert.equal(invoiceDetails(corrected).revision, 'Revision 2');
+  assert.equal(invoiceFilename(corrected), 'INV-7291-rev-2.pdf');
 });
 
 test('PDF cross-reference offsets reflect binary JPEG lengths on every page', async () => {

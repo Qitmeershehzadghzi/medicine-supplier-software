@@ -1,15 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import StaffWorkspace from './pages/StaffWorkspace';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { BusinessProfileProvider } from './context/BusinessProfile';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AdminNavbar from './components/AdminNavbar';
 import AdminLogin from './pages/AdminLogin';
-import AdminDashboard from './pages/AdminDashboard';
 import ShortcutsModal from './components/ShortcutsModal';
 import QuickTour from './components/QuickTour';
 import { nextWorkspacePath, screenForPath } from './workspaceRoutes.js';
 import { navigateWorkspace, useWorkspaceLocation } from './useWorkspaceLocation.js';
+
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const StaffWorkspace = lazy(() => import('./pages/StaffWorkspace'));
 
 function Redirect({ to }) {
   useEffect(() => { navigateWorkspace(to, { replace: true }); }, [to]);
@@ -65,11 +66,13 @@ function Workspace() {
       <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
         <AdminNavbar onShowShortcuts={() => setShowShortcuts(true)} />
         <main>
-          {user.workspaceRole === 'owner' ? (
-            <AdminDashboard activeTab={screen} query={location.searchParams} onShowTour={() => setShowTour(true)} />
-          ) : (
-            <StaffWorkspace role={user.workspaceRole} tab={screen} query={location.searchParams} />
-          )}
+          <Suspense fallback={<p role="status" className="p-5 text-[var(--text-secondary)]">Opening your workspace…</p>}>
+            {user.workspaceRole === 'owner' ? (
+              <AdminDashboard activeTab={screen} query={location.searchParams} onShowTour={() => setShowTour(true)} />
+            ) : (
+              <StaffWorkspace role={user.workspaceRole} tab={screen} query={location.searchParams} />
+            )}
+          </Suspense>
         </main>
         <ShortcutsModal isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
         {showTour && <QuickTour isOpen onFinish={() => setShowTour(false)} />}

@@ -3,6 +3,7 @@ import Medicine from '../models/Medicine.js';
 import BatchStock from '../models/BatchStock.js';
 import { getCache, setCache, deleteCache } from '../services/cacheService.js';
 import { getActiveBatchesWithExpiryInfo } from '../services/fefoEngine.js';
+import { getSellableStockCounts } from '../services/stockService.js';
 
 export const getMedicines = async (req, res, next) => {
   try {
@@ -34,25 +35,14 @@ export const getMedicines = async (req, res, next) => {
 
     const medicines = await Medicine.find(query)
       .populate('company', 'name code phone')
-      .sort({ brandName: 1 });
+      .sort({ brandName: 1 }).lean();
 
     // Attach current sellable stock (excludes expired & damaged/quarantined batches)
-    const enrichedMedicines = await Promise.all(
-      medicines.map(async (med) => {
-        const batches = await BatchStock.find({
-          medicine: med._id,
-          totalBoxesAvailable: { $gt: 0 },
-          isDamaged: false,
-          expiryDate: { $gt: new Date() }
-        });
-        const totalStockBoxes = batches.reduce((sum, b) => sum + b.totalBoxesAvailable, 0);
-        return {
-          ...med.toObject(),
-          totalStockBoxes,
-          activeBatchesCount: batches.length
-        };
-      })
-    );
+    const byMedicine = await getSellableStockCounts(medicines.map(medicine => medicine._id));
+    const enrichedMedicines = medicines.map(medicine => {
+      const counts = byMedicine.get(String(medicine._id));
+      return { ...medicine, totalStockBoxes: counts?.totalStockBoxes ?? 0, activeBatchesCount: counts?.activeBatchesCount ?? 0 };
+    });
 
     if (!liveRegister) await setCache(cacheKey, enrichedMedicines, 120);
     res.json({ success: true, data: enrichedMedicines });

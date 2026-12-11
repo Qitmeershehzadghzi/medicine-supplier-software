@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Download, Printer, Send, X } from 'lucide-react';
+import { CheckCircle2, Download, Pencil, Printer, Send, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { defaultLogo, useBusinessProfile } from '../context/BusinessProfile';
 import { invoiceDetails } from '../utils/invoiceDetails.js';
@@ -34,6 +34,7 @@ function InvoicePaper({ data, profile, format }) {
         <strong>{data.cancelled ? 'Cancelled invoice' : 'Sales invoice'}</strong>
         <span>{data.reference}</span>
         <span>{data.date}</span>
+        {data.revision && <span>{data.revision}</span>}
       </div>
     </header>
     <div className="invoice-bill-to">
@@ -73,7 +74,7 @@ function InvoicePaper({ data, profile, format }) {
   </article>;
 }
 
-export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelInvoice, justSaved = false }) {
+export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelInvoice, onEditInvoice, justSaved = false }) {
   const [format, setFormat] = useState('a4');
   const [showCancellation, setShowCancellation] = useState(false);
   const [reason, setReason] = useState('');
@@ -168,6 +169,7 @@ export default function InvoicePrintModal({ invoice, isOpen, onClose, onCancelIn
             <Button icon={Printer} onClick={() => window.print()} disabled={!profile}>Print</Button>
             <Button variant="secondary" icon={Send} onClick={share} disabled={!file || sharing}>{sharing ? 'Opening share…' : 'Send PDF'}</Button>
             <Button variant="ghost" icon={Download} onClick={() => downloadPdf(file)} disabled={!file}>Download PDF</Button>
+            {onEditInvoice && !data.cancelled && <Button variant="secondary" icon={Pencil} onClick={onEditInvoice}>Edit invoice</Button>}
             <label className="invoice-paper-format">
               Print paper
               <select value={format} onChange={event => setFormat(event.target.value)} className="min-h-11 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2">

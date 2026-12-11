@@ -108,6 +108,7 @@ export async function createInvoicePdf(invoice, profile) {
       { size: 12, weight: 700, color: data.cancelled ? '#9f2525' : teal, align: 'right' });
     text(ctx, data.reference, right, 54, { size: 11, weight: 700, align: 'right' });
     text(ctx, data.date, right, 71, { color: muted, align: 'right' });
+    if (data.revision) text(ctx, data.revision, right, 86, { color: muted, align: 'right' });
 
     const top = Math.max(left + 14, 102);
     const customerLines = wrap(ctx, data.customer.storeName || 'Medical store', 310, 13, 700);

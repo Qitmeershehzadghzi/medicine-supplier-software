@@ -1,13 +1,14 @@
 import WorkspaceLayout from '../components/WorkspaceLayout';
 import { ArrowRight, LayoutDashboard, Receipt, FileText, ShoppingBag, CreditCard } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import Operations from '../components/Operations';
-import FastBillingTerminal from './FastBillingTerminal';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import api from '../api/client';
 import { navigateWorkspace } from '../useWorkspaceLocation.js';
 import { workspacePaths } from '../workspaceRoutes.js';
 
 const home = { key: 'overview', label: 'Home', icon: LayoutDashboard };
+const Operations = lazy(() => import('../components/Operations'));
+const FastBillingTerminal = lazy(() => import('./FastBillingTerminal'));
+const catalogByScreen = { sales: ['customers'], purchases: ['companies', 'medicines'], payments: ['customers', 'companies'] };
 
 function Collections() {
   const [records, setRecords] = useState(null);
@@ -77,15 +78,23 @@ export default function StaffWorkspace({ role, tab, query }) {
   const [catalog, setCatalog] = useState({ customers: [], companies: [], medicines: [] });
   const [error, setError] = useState('');
 
-  async function loadCatalog() {
+  async function loadCatalog(signal) {
     try {
-      const results = await Promise.all(Object.keys(catalog).map(async name => [name, (await api.get('/' + name)).data.data]));
-      setCatalog(Object.fromEntries(results));
-      setError('');
-    } catch { setError('Could not load the sales and purchase catalog.'); }
+      const resources = catalogByScreen[tab] || [];
+      const results = await Promise.all(resources.map(async name => [name, (await api.get('/' + name, { signal })).data.data]));
+      if (!signal?.aborted) {
+        setCatalog(previous => ({ ...previous, ...Object.fromEntries(results) }));
+        setError('');
+      }
+    } catch { if (!signal?.aborted) setError('Could not load the sales and purchase catalog.'); }
   }
 
-  useEffect(() => { if (!salesman) loadCatalog(); }, [salesman]);
+  useEffect(() => {
+    if (salesman) return;
+    const controller = new AbortController();
+    loadCatalog(controller.signal);
+    return () => controller.abort();
+  }, [salesman, tab]);
 
   const sections = salesman
     ? [
@@ -111,8 +120,10 @@ export default function StaffWorkspace({ role, tab, query }) {
         </button>
       ))}</div>
     </section>}
-    {tab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} />}
-    {['sales', 'purchases'].includes(tab) && <Operations key={tab} mode={tab} {...catalog} onSaved={loadCatalog} readOnly={salesman} />}
+    <Suspense fallback={<p role="status" className="p-4 text-[var(--text-secondary)]">Loading screen…</p>}>
+      {tab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} />}
+      {['sales', 'purchases'].includes(tab) && <Operations key={tab} mode={tab} {...catalog} onSaved={loadCatalog} readOnly={salesman} />}
+    </Suspense>
     {tab === 'payments' && <Payments {...catalog} onSaved={loadCatalog} />}
     {tab === 'collections' && <Collections />}
   </WorkspaceLayout>;

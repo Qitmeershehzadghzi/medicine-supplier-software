@@ -1,4 +1,5 @@
 import InvoicePrintModal from './InvoicePrintModal';
+import InvoiceEditor from './InvoiceEditor';
 import ReceiveStockForm from './ReceiveStockForm';
 import React, { useEffect, useState } from 'react';
 import api from '../api/client';
@@ -17,6 +18,10 @@ export default function Operations({ mode, companies, customers, medicines, onSa
   const [loading, setLoading] = useState(false), [search, setSearch] = useState('');
   const [party, setParty] = useState(''), [partyType, setPartyType] = useState('customer'), [balance, setBalance] = useState(0);
   const [invoice, setInvoice] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [opening, setOpening] = useState('');
+  const [page, setPage] = useState(1), [hasMore, setHasMore] = useState(false);
+  const [registerSearch, setRegisterSearch] = useState('');
   const [stockStatus, setStockStatus] = useState('all');
   const parties = partyType === 'company' && mode === 'statements' ? companies : customers;
   const initialMedicine = initialMedicineId ? medicines.find(item => item._id === initialMedicineId && item.isActive) : undefined;
@@ -25,8 +30,11 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     try {
       if (mode === 'statements' && !party) { setRecords([]); return; }
       const path = { inventory: '/inventory/batches', purchases: '/purchases', sales: '/sales', statements: `/ledgers/${partyType}/${party}` }[mode];
-      const { data } = await api.get(path, { signal, params: mode === 'sales' && party ? { customerId: party } : undefined });
+      const params = mode === 'sales' ? { view: 'register', page, search: registerSearch, customerId: party || undefined } : undefined;
+      const { data } = await api.get(path, { signal, params });
+      if (signal?.aborted) return;
       setRecords(mode === 'statements' ? data.data.entries : data.data);
+      if (mode === 'sales') setHasMore(data.hasMore);
       if (mode === 'statements') setBalance(data.data.currentBalance);
     } catch (e) { if (!signal?.aborted) setError(e.response?.data?.message || 'Unable to load records. Please retry.'); }
     finally { if (!signal?.aborted) setLoading(false); }
@@ -35,15 +43,41 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
-  }, [mode, party, partyType]);
-  const exportCsv = () => {
+  }, [mode, party, partyType, page, registerSearch]);
+  useEffect(() => {
+    if (mode !== 'sales') return;
+    const timer = setTimeout(() => { setRegisterSearch(search.trim()); setPage(1); }, 250);
+    return () => clearTimeout(timer);
+  }, [mode, search]);
+  const exportCsv = async () => {
+    let rows = records;
+    if (mode === 'sales') {
+      try {
+        const { data } = await api.get('/sales', { params: { view: 'register', customerId: party || undefined } });
+        rows = data.data;
+      } catch (err) {
+        setError(err.response?.data?.message || 'Could not export invoices. Please retry.');
+        return;
+      }
+    }
     const keys = mode === 'inventory' ? ['batchNumber', 'expiryDate', 'totalBoxesAvailable', 'costPriceBox', 'tpPriceBox', 'warehouseRack'] : mode === 'statements' ? ['date', 'referenceNo', 'description', 'debit', 'credit', 'balanceAfter'] : ['invoiceNumber', 'billNumber', 'invoiceDate', 'billDate', 'netAmount', 'paidAmount', 'creditAmount'];
     const escape = value => '"' + String(value ?? '').replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
-    const csv = [keys, ...records.map(r => keys.map(k => r[k]))].map(row => row.map(escape).join(',')).join('\r\n');
+    const csv = [keys, ...rows.map(r => keys.map(k => r[k]))].map(row => row.map(escape).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a'); a.href = url; a.download = `${mode}-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(url);
   };
-  const filtered = records.filter(r => (mode !== 'sales' || !party || String(r.customer?._id || r.customer) === party) && JSON.stringify(r).toLowerCase().includes(search.toLowerCase()) && (mode !== 'inventory' || stockStatus === 'all' || (stockStatus === 'damaged' ? r.isDamaged : !r.isDamaged && r.expiryStatus === stockStatus)));
+  async function openInvoice(row) {
+    if (mode !== 'sales') { setInvoice(row); return; }
+    if (opening) return;
+    setOpening(row._id);
+    setError('');
+    try {
+      const { data } = await api.get('/sales/' + row._id);
+      setInvoice(data.data);
+    } catch (err) { setError(err.response?.data?.message || 'Could not open the invoice. Please retry.'); }
+    finally { setOpening(''); }
+  }
+  const filtered = mode === 'sales' ? records : records.filter(r => JSON.stringify(r).toLowerCase().includes(search.toLowerCase()) && (mode !== 'inventory' || stockStatus === 'all' || (stockStatus === 'damaged' ? r.isDamaged : !r.isDamaged && r.expiryStatus === stockStatus)));
   const lowStock = medicines.filter(m => Number(m.totalStockBoxes || 0) <= Number(m.reorderLevelBoxes || 0));
   return <section className="min-w-0 space-y-5 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)] p-4 sm:p-5">
     <div className="flex flex-wrap gap-3 items-center justify-between"><h2 className="text-xl font-bold">{{ inventory: 'Batch stock & expiry', purchases: 'Receive stock', sales: 'Wholesale sales & invoices', statements: 'Party statements' }[mode]}</h2><div className="flex gap-2"><button className={button} onClick={() => load()} disabled={loading}>Refresh</button><button className={button} onClick={exportCsv}>Export CSV</button></div></div>
@@ -64,16 +98,29 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     </div>}
     {mode === 'sales' && !readOnly && <div className="flex flex-wrap items-end justify-between gap-3">
       <label className="grid min-w-0 gap-1">Medical store
-        <select className={field} value={party} onChange={e => setParty(e.target.value)}>
+        <select className={field} value={party} onChange={e => { setPage(1); setParty(e.target.value); }}>
           <option value="">All stores</option>{customers.map(store => <option value={store._id} key={store._id}>{store.storeName}</option>)}
         </select>
       </label>
       <a className={button + ' inline-flex items-center'} href={workspacePaths.billing + (party ? '?store=' + encodeURIComponent(party) : '')}>New invoice</a>
     </div>}
     {mode === 'statements' && <div className="flex flex-wrap gap-3 items-end"><label>Party type<select className={field} value={partyType} onChange={e => { setPartyType(e.target.value); setParty(''); setBalance(0); }}><option value="customer">Medical store</option><option value="company">Company</option></select></label><label>Party<select className={field} value={party} onChange={e => setParty(e.target.value)}><option value="">Select party</option>{parties.map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label>{party && <p>Current balance: Rs {money(balance)}</p>}</div>}
-    <input aria-label="Search records" placeholder="Search records…" className={field} value={search} onChange={e => setSearch(e.target.value)} />
-    {loading ? <p role="status">Loading…</p> : mode === 'inventory' ? <Table headers={['Medicine', 'Batch', 'Expiry', 'Boxes', 'Cost / box', 'Trade price', 'Rack', 'Status']} rows={filtered.map(r => [r.medicine?.brandName, r.batchNumber, date(r.expiryDate), r.totalBoxesAvailable, money(r.costPriceBox), money(r.tpPriceBox), r.warehouseRack, r.isDamaged ? 'Quarantined' : r.expiryStatus.replaceAll('_', ' ')])} /> : mode === 'statements' ? <Table headers={['Date', 'Reference', 'Description', 'Debit', 'Credit', 'Balance']} rows={filtered.map(r => [date(r.date), r.referenceNo, r.description, money(r.debit), money(r.credit), money(r.balanceAfter)])} /> : <Table headers={['Bill', 'Date', 'Party', 'Net', 'Paid', 'Due', 'Details']} rows={filtered.map(r => [r.invoiceNumber || r.billNumber, date(r.invoiceDate || r.billDate), r.customer?.storeName || r.company?.name, money(r.netAmount), money(r.paidAmount), r.cancelledAt ? 'Cancelled' : money(r.creditAmount ?? (r.netAmount - r.paidAmount)), <button className="text-[var(--primary)]" onClick={() => setInvoice(r)}>{mode === "sales" ? "Open invoice" : "View purchase"}</button>])} />}
-    {invoice?.invoiceNumber && <InvoicePrintModal key={invoice._id} invoice={invoice} isOpen onClose={() => setInvoice(null)}
+    <input aria-label="Search records" placeholder={mode === 'sales' ? 'Search bill number, store, or medicine' : 'Search records'} maxLength={mode === 'sales' ? 120 : undefined} className={field} value={search} onChange={e => setSearch(e.target.value)} />
+    {loading ? <p role="status">Loading…</p> : mode === 'inventory' ? <Table headers={['Medicine', 'Batch', 'Expiry', 'Boxes', 'Cost / box', 'Trade price', 'Rack', 'Status']} rows={filtered.map(r => [r.medicine?.brandName, r.batchNumber, date(r.expiryDate), r.totalBoxesAvailable, money(r.costPriceBox), money(r.tpPriceBox), r.warehouseRack, r.isDamaged ? 'Quarantined' : r.expiryStatus.replaceAll('_', ' ')])} /> : mode === 'statements' ? <Table headers={['Date', 'Reference', 'Description', 'Debit', 'Credit', 'Balance']} rows={filtered.map(r => [date(r.date), r.referenceNo, r.description, money(r.debit), money(r.credit), money(r.balanceAfter)])} /> : <Table headers={['Bill', 'Date', 'Party', 'Net', 'Paid', 'Due', 'Details']} rows={filtered.map(r => [r.invoiceNumber || r.billNumber, date(r.invoiceDate || r.billDate), r.customer?.storeName || r.company?.name, money(r.netAmount), money(r.paidAmount), r.cancelledAt ? 'Cancelled' : money(r.creditAmount ?? (r.netAmount - r.paidAmount)), <button className="text-[var(--primary)]" disabled={Boolean(opening)} onClick={() => openInvoice(r)}>{opening === r._id ? "Opening…" : mode === "sales" ? "Open invoice" : "View purchase"}</button>])} />}
+    {mode === 'sales' && (page > 1 || hasMore) && <div className="flex flex-wrap items-center justify-end gap-2">
+      <button className={button} disabled={loading || page === 1} onClick={() => setPage(current => current - 1)}>Previous</button>
+      <span className="px-2 text-sm">Page {page}</span>
+      <button className={button} disabled={loading || !hasMore} onClick={() => setPage(current => current + 1)}>Next</button>
+    </div>}
+    {editing && invoice && <InvoiceEditor invoice={invoice} onClose={() => setEditing(false)} onSaved={saved => {
+      setInvoice(saved);
+      setEditing(false);
+      setNotice('Invoice corrected. Stock and ledger are up to date.');
+      load();
+      onSaved?.();
+    }} />}
+    {!editing && invoice?.invoiceNumber && <InvoicePrintModal key={invoice._id + ':' + (invoice.revision || 0)} invoice={invoice} isOpen onClose={() => setInvoice(null)}
+      onEditInvoice={canCancel && invoice.deliveryStatus === 'pending' ? () => setEditing(true) : undefined}
       onCancelInvoice={canCancel ? async reason => {
         await api.post(`/sales/${invoice._id}/cancel`, { reason });
         setInvoice(null);

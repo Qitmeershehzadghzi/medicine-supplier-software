@@ -40,6 +40,8 @@ const ledgerEntrySchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  invoiceNetChange: Number,
+  invoicePaidChange: Number,
   balanceAfter: {
     type: Number,
     required: true
@@ -67,5 +69,7 @@ const ledgerEntrySchema = new mongoose.Schema({
 }, {
   timestamps: true
 });
+
+ledgerEntrySchema.index({ customer: 1, referenceNo: 1, transactionType: 1 });
 
 export default mongoose.model('LedgerEntry', ledgerEntrySchema);

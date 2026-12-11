@@ -68,7 +68,9 @@ export default function WarehouseDashboard() {
   const [claimNotes, setClaimNotes] = useState('');
 
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
   }, [activeTab]);
 
   useEffect(() => {
@@ -83,31 +85,32 @@ export default function WarehouseDashboard() {
     }
   }, [activeTab]);
 
-  const fetchData = async () => {
+  const fetchData = async signal => {
+    const scopes = {
+      inventory: [['/inventory/batches', setBatches]],
+      inward: [['/companies', setCompanies], ['/medicines', setMedicines]],
+      reorder: [['/inventory/reorder-alerts', setReorderData]],
+      claims: [['/companies', setCompanies], ['/inventory/batches', setBatches]]
+    };
+    const resources = scopes[activeTab] || [];
+    if (!resources.length) { setLoading(false); return; }
     setLoading(true);
     try {
-      const [cRes, mRes, bRes, reRes] = await Promise.all([
-        api.get('/companies'),
-        api.get('/medicines'),
-        api.get('/inventory/batches'),
-        api.get('/inventory/reorder-alerts')
-      ]);
-
-      if (cRes.data.success) setCompanies(cRes.data.data);
-      if (mRes.data.success) setMedicines(mRes.data.data);
-      if (bRes.data.success) setBatches(bRes.data.data);
-      if (reRes.data.success) setReorderData(reRes.data.data);
+      await Promise.all(resources.map(async ([url, update]) => {
+        const { data } = await api.get(url, { signal });
+        if (!signal?.aborted && data.success) update(data.data);
+      }));
     } catch (err) {
-      console.error(err);
+      if (!signal?.aborted) setMsg({ type: 'error', text: err.response?.data?.message || 'Could not load warehouse data.' });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
   const fetchGatepassData = async () => {
     try {
       const [salesRes, sheetsRes] = await Promise.all([
-        api.get('/sales'),
+        api.get('/sales', { params: { view: 'dispatch' } }),
         api.get('/delivery/sheets')
       ]);
 
@@ -449,6 +452,7 @@ export default function WarehouseDashboard() {
         </div>
       )}
 
+      {loading && <p role="status" className="text-sm text-[var(--text-secondary)]">Loading warehouse data…</p>}
       {activeTab === 'inventory' && (
         <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -1081,7 +1085,7 @@ export default function WarehouseDashboard() {
         const uniqueRoutes = [...new Set(openInvoices.map(b => b.customer?.routeArea).filter(Boolean))];
         const visibleInvoices = openInvoices.filter(b => !gpRoute || b.customer?.routeArea === gpRoute);
         const selectedList = openInvoices.filter(b => selectedInvoiceIds.includes(b._id));
-        const collectible = (b) => (b.paymentMode === 'credit' ? (Number(b.creditAmount) || 0) : 0);
+        const collectible = bill => Number(bill.creditAmount) || 0;
         const totalToCollect = selectedList.reduce((sum, b) => sum + collectible(b), 0);
         const totalBillAmount = selectedList.reduce((sum, b) => sum + (Number(b.netAmount) || 0), 0);
 

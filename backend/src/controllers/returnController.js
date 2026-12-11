@@ -6,7 +6,7 @@ import Company from '../models/Company.js';
 import ReturnClaim from '../models/ReturnClaim.js';
 import BatchStock from '../models/BatchStock.js';
 import Medicine from '../models/Medicine.js';
-import { postCustomerTransaction, postCompanyTransaction, settleCustomerCreditBills } from '../services/ledgerService.js';
+import { lockCustomerSales, postCustomerTransaction, postCompanyTransaction, settleCustomerCreditBills } from '../services/ledgerService.js';
 import { addInwardStock } from '../services/stockService.js';
 import { deleteCache } from '../services/cacheService.js';
 import { withTransaction, withSession } from '../utils/withTransaction.js';
@@ -75,6 +75,7 @@ export const createSalesReturn = async (req, res, next) => {
     if (!party) return res.status(404).json({ success: false, message: 'Customer not found' });
 
     const result = await withTransaction(async (session) => {
+      await lockCustomerSales(customerId, session);
       let calculatedTotal = 0;
       let profitImpact = 0;
       const processedItems = [];

@@ -57,6 +57,7 @@ const customerSchema = new mongoose.Schema({
     type: Number,
     default: 0 // Positive means customer owes us (receivable)
   },
+  salesMutationVersion: { type: Number, select: false },
   isActive: {
     type: Boolean,
     default: true
