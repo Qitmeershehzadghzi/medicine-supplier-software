@@ -7,10 +7,12 @@ import Medicine from '../models/Medicine.js';
 import BatchStock from '../models/BatchStock.js';
 import Expense from '../models/Expense.js';
 import { protect } from '../middleware/authMiddleware.js';
+import { getDashboardCharts } from '../controllers/dashboardChartsController.js';
 
 const router = express.Router();
 
 router.use(protect, authorize());
+router.get('/charts', getDashboardCharts);
 
 // GET /api/dashboard - KPI summary (financial data -> not for delivery role)
 router.get('/', async (req, res, next) => {
@@ -111,8 +113,7 @@ router.get('/', async (req, res, next) => {
         totalStockBoxes: stockValue[0]?.totalBoxes || 0,
         totalReceivable: customerReceivables[0]?.totalReceivable || 0,
         receivableCustomers: customerReceivables[0]?.count || 0,
-        monthlyExpenses: monthlyExpenses[0]?.totalExpenses || 0,
-        cashOnHand: (todaySales[0]?.totalSales || 0) - (monthlyExpenses[0]?.totalExpenses || 0)
+        monthlyExpenses: monthlyExpenses[0]?.totalExpenses || 0
       },
       dailyTrend,
       topMedicines,

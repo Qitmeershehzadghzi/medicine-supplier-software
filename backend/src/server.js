@@ -29,6 +29,7 @@ import expenseRoutes from './routes/expenseRoutes.js';
 import deliveryRoutes from './routes/deliveryRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
+import searchRoutes from './routes/searchRoutes.js';
 
 const environment = dotenv.config({ path: backendEnvPath, quiet: true });
 const production = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
@@ -138,6 +139,7 @@ app.use('/api/ledgers', ledgerRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/delivery', deliveryRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/search', searchRoutes);
 app.use('/api/reports', reportRoutes);
 
 // ── Error Handlers ──────────────────────────────────────────────────────────
