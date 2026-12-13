@@ -13,6 +13,8 @@
     "dev:nodemon": "nodemon",
     "clean": "node src/utils/cleanDatabase.js",
     "clean-db": "node src/utils/cleanDatabase.js",
+    "seed:stress": "node src/utils/seedStressTest.js",
+    "clean:stress": "node src/utils/cleanStressTest.js",
     "test": "node --test \"test/**/*.test.js\"",
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
     "test:integration": "node --test \"test/integration/**/*.test.js\""
