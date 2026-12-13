@@ -82,7 +82,7 @@ const navGroups = [
   },
   {
     key: 'masters',
-    label: 'Parties & Masters',
+    label: 'Registration',
     icon: Building2,
     items: [
       { key: 'master_store', label: 'Medical Stores', icon: Store },

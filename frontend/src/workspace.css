@@ -414,16 +414,50 @@ kbd { font-family: inherit; }
 }
 
 @media (min-width: 1024px) {
-  .workspace-shell { display: grid; grid-template-columns: clamp(12.75rem, 17vw, 15rem) minmax(0, 1fr); }
   .workspace-sidebar {
     display: block;
     position: sticky;
     top: var(--header-height);
-    height: calc(100dvh - var(--header-height));
-    overflow: auto;
-    align-self: start;
+    z-index: 30;
     background: var(--bg-surface);
-    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .workspace-sidebar .workspace-navigation {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .35rem 1%;
+  }
+  .workspace-sidebar .workspace-search { width: 13rem; flex-shrink: 0; }
+  .workspace-sidebar .workspace-nav-items:not(.screen-results) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .1rem;
+  }
+  .workspace-sidebar .workspace-nav-items > div { position: relative; }
+  .workspace-sidebar .workspace-nav-link { width: auto; font-size: .85rem; gap: .35rem; padding-inline: .55rem; }
+  .workspace-sidebar .workspace-nav-group[aria-expanded=true] { background: var(--bg-hover); }
+  .workspace-sidebar :is(.workspace-nav-children, .screen-results) {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: max-content;
+    min-width: 16rem;
+    margin: 0;
+    padding: .4rem;
+    max-height: calc(100dvh - var(--header-height) - 8rem);
+    overflow-y: auto;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: .85rem;
+    box-shadow: 0 14px 32px #10274324;
+  }
+  .workspace-sidebar .workspace-nav-items > div:nth-last-child(-n+2) .workspace-nav-children { left: auto; right: 0; }
+  .workspace-sidebar :is(.workspace-nav-children, .screen-results) button { width: 100%; }
+  @media (max-width: 1250px) {
+    .workspace-sidebar .workspace-nav-group svg:first-child, .workspace-sidebar .workspace-nav-items > button kbd { display: none; }
+    .workspace-sidebar .workspace-nav-link { padding-inline: .4rem; font-size: .8rem; }
+    .workspace-sidebar .workspace-search { width: 11rem; }
   }
   .workspace-page { padding-top: 1.65rem; padding-bottom: 2.5rem; }
   .workspace-crumb .workspace-crumb-action { display: inline-flex; align-items: center; margin-left: auto; padding-inline: .8rem; border: 1px solid var(--border); background: var(--bg-surface); }
