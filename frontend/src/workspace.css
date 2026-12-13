@@ -40,7 +40,7 @@
   background: var(--bg-surface);
 }
 
-.workspace-shell { background: #081d17; min-height: calc(100dvh - var(--header-height)); }
+.workspace-shell { background: var(--bg-app); min-height: calc(100dvh - var(--header-height)); }
 .workspace-header-brand { flex: 0 1 13rem; }
 .workspace-header-navigation { margin-right: auto; }
 .workspace-header-menu { display: grid; place-items: center; width: 44px; height: 44px; border-radius: .65rem; color: var(--text-primary); }
@@ -390,7 +390,6 @@ kbd { font-family: inherit; }
 }
 
 @media (min-width: 1024px) {
-  .workspace-shell { padding-inline: clamp(.65rem, 1.5vw, 1.5rem); }
   .workspace-header-brand { flex-basis: 12rem; }
   .workspace-header-menu { display: none; }
   .workspace-topnav { display: block; }
