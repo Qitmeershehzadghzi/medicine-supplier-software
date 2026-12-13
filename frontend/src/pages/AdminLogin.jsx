@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { DemoLink } from '../components/DemoLink';
+import { useState, useEffect } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -10,7 +11,18 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
+import api from '../api/client';
+
+let lastWarmup = 0;
 export default function AdminLogin() {
+  useEffect(() => {
+    // One anonymous request while the user types. No interval, cookies or session token.
+    if (Date.now() - lastWarmup < 60000) return;
+    lastWarmup = Date.now();
+    fetch(api.defaults.baseURL + '/health', {
+      credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+    }).catch(() => {}); // Login has its own error handling and never waits for this.
+  }, []);
   const { login } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -66,7 +78,7 @@ export default function AdminLogin() {
                 <UserRound aria-hidden="true" size={18} />
                 <input
                   id="login-username"
-                  value={identifier}
+                  autoFocus value={identifier}
                   onChange={(event) => setIdentifier(event.target.value)}
                   autoComplete="username"
                   autoCapitalize="none"
@@ -120,6 +132,7 @@ export default function AdminLogin() {
             </button>
           </form>
 
+          <DemoLink />
           <p className="login-foot">
             Need access? Ask the business owner to create a staff account for you.
           </p>

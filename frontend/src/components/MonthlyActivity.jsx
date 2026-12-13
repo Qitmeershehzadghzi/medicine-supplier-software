@@ -1,3 +1,4 @@
+import Period, {thisMonth} from './Period';
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import { Button, Card } from './ui';
@@ -14,21 +15,24 @@ const pageSize = 25;
 
 export default function MonthlyActivity() {
   const [month, setMonth] = useState(() => monthFormatter.format(new Date()));
+  const [range,setRange]=useState(thisMonth);
   const [report, setReport] = useState(null);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
 
   useEffect(() => {
-    if (!month) return;
+    if (!month&&!range.startDate) return;
+    setReport(null); setError('');
     const controller = new AbortController();
-    api.get('/reports/monthly-activity', { params: { month }, signal: controller.signal })
-      .then(response => setReport(response.data.data))
+    api.get('/reports/monthly-activity', { params: { ...range, page:page+1 }, signal: controller.signal })
+      .then(response => !controller.signal.aborted && setReport(response.data.data))
       .catch(err => {
         if (!controller.signal.aborted) setError(err.response?.data?.message || 'Could not load this month’s entries.');
       });
     return () => controller.abort();
-  }, [month]);
+  }, [range,page]);
 
+  const count=report?.count??0;
   const entries = report?.entries ?? [];
   return (
     <section className="space-y-4" aria-labelledby="monthly-title">
@@ -37,12 +41,15 @@ export default function MonthlyActivity() {
         <label className="grid gap-1 text-sm font-semibold">
           Month
           <input type="month" value={month} min="2000-01"
-            onChange={event => { setReport(null); setError(''); setPage(0); setMonth(event.target.value); }}
+            onChange={event => { setReport(null); setError(''); setPage(0); const m=event.target.value; setMonth(m);
+              if(m) setRange({startDate:m+'-01',endDate:new Date(Date.UTC(Number(m.slice(0,4)),Number(m.slice(5)),0)).toISOString().slice(0,10)});
+              else setRange({}); }}
             className="min-h-10 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3" />
         </label>
       </header>
+      <Period key={month} value={range} allowAll={false} onApply={dates=>{setMonth('');setRange(dates);setPage(0)}}/>
       {error && <p role="alert" className="text-[var(--danger-text)]">{error}</p>}
-      {!report && !error && <p role="status">{month ? 'Loading monthly entries.' : 'Select a month to see its entries.'}</p>}
+      {!report && !error && <p role="status">{range.startDate ? 'Loading monthly entries.' : 'Select a month to see its entries.'}</p>}
       {report && <>
         <div className="grid gap-3 sm:grid-cols-3">
           {[['Money in', report.totals.moneyIn], ['Money out', report.totals.moneyOut], ['Net movement', report.totals.net]].map(([label, value]) => (
@@ -53,7 +60,7 @@ export default function MonthlyActivity() {
           ))}
         </div>
         <p className="text-sm text-[var(--text-secondary)]">Totals include recorded payments and expenses. Returns and adjustments appear in the entries. Reconcile cheque clearance and refunds with your bank records.</p>
-        {entries.length === 0 ? <p>No entries recorded for this month.</p> : (
+        {entries.length === 0 ? <p>No entries recorded for this period.</p> : (
           <Card className="overflow-x-auto">
             <table className="w-full min-w-[660px] text-left text-sm">
               <thead className="bg-[var(--bg-subtle)]">
@@ -61,7 +68,7 @@ export default function MonthlyActivity() {
                   <th scope="col" key={label} className={'px-3 py-3 ' + (index > 3 ? 'text-right' : '')}>{label}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {entries.slice(page * pageSize, (page + 1) * pageSize).map(row => (
+                {entries.map(row => (
                   <tr key={row.id}>
                     <td className="whitespace-nowrap px-3 py-2">{dateFormatter.format(new Date(row.date)).replaceAll('/', '-')}</td>
                     <td className="px-3 py-2"><strong>{names[row.kind] ?? row.kind}</strong><span className="block">{row.reference}</span></td>
@@ -77,11 +84,11 @@ export default function MonthlyActivity() {
                 ))}
               </tbody>
             </table>
-            {entries.length > pageSize && (
+            {count > pageSize && (
               <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border)] p-3">
-                <span className="text-sm">{page * pageSize + 1}–{Math.min((page + 1) * pageSize, entries.length)} of {entries.length}</span>
+                <span className="text-sm">{page * pageSize + 1}–{Math.min((page + 1) * pageSize, count)} of {count}</span>
                 <Button variant="secondary" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
-                <Button variant="secondary" disabled={(page + 1) * pageSize >= entries.length} onClick={() => setPage(page + 1)}>Next</Button>
+                <Button variant="secondary" disabled={(page + 1) * pageSize >= count} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             )}
           </Card>

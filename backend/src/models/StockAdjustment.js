@@ -8,4 +8,5 @@ const schema = new mongoose.Schema({
   reason: { type: String, required: true },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
+schema.index({createdAt:1});
 export default mongoose.model('StockAdjustment', schema);

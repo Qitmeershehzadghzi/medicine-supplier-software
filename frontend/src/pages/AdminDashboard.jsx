@@ -1,3 +1,4 @@
+import Period, { pakistanDate } from '../components/Period';
 import HomeView from './HomeView';
 import WorkspaceLayout from '../components/WorkspaceLayout';
 import {
@@ -78,9 +79,9 @@ const navGroups = [
     ],
   },
   {
-    key: 'correction',
-    label: 'Correction',
-    icon: PencilLine,
+    key: 'masters',
+    label: 'Parties & Masters',
+    icon: Building2,
     items: [
       { key: 'sales', label: 'Correct / Cancel Invoice', icon: FileText },
       { key: 'purchases', label: 'Correct Purchase Bill', icon: ShoppingBag },
@@ -139,6 +140,9 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
   const [msg, setMsg] = useState('');
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [dates,setDates]=useState({});
+  const reportDates = dates[activeTab];
+  const dateBar = <Period key={activeTab} value={reportDates||{}} onApply={range=>setDates(prev=>({...prev,[activeTab]:range}))}/>;
   const dataRequest = useRef(null);
   const dataScreen = activeTab === 'inventory' && query.get('view') === 'batches' ? 'batchInventory' : activeTab;
 
@@ -176,7 +180,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
   useEffect(() => {
     fetchDashboardData();
     return () => dataRequest.current?.abort();
-  }, [dataScreen]);
+  }, [dataScreen,reportDates]);
 
   useEffect(() => {
     if (!paymentOpen) return;
@@ -192,6 +196,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
       (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
     const onKeyDown = (e) => {
       if (e.defaultPrevented || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+      if(e.key==='F6'){ e.preventDefault(); setActiveTab('sales'); return; }
       if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
       if (e.key === 'F2') {
         e.preventDefault();
@@ -229,7 +234,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
     await Promise.all(resources.map(async name => {
       const [path, update] = endpoints[name];
       try {
-        const { data } = await api.get(path, { signal: controller.signal });
+        const { data } = await api.get(path, { signal: controller.signal, params: reportDates });
         if (!controller.signal.aborted && data.success) update(data.data);
       } catch (err) {
         if (!controller.signal.aborted) setLoadError(err.response?.data?.message || 'Could not load this screen. Please try again.');
@@ -357,7 +362,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
       {activeTab === 'inventory' && query.get('view') !== 'batches' && <StockOverview />}
       {(['purchases', 'sales', 'statements'].includes(activeTab) || (activeTab === 'inventory' && query.get('view') === 'batches')) &&
         <Operations key={activeTab} mode={activeTab} companies={companies} customers={customers} medicines={medicines}
-          initialMedicineId={query.get('medicine') || ''} catalogLoading={loading} onSaved={fetchDashboardData}
+          initialStore={storeId} initialMedicineId={query.get('medicine') || ''} catalogLoading={loading} onSaved={fetchDashboardData}
           canCancel={activeTab === 'sales'} canManageCatalog />}
       {activeTab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} canAddStore onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}
       {activeTab === 'warehouse' && <WarehouseDashboard />}
@@ -407,13 +412,13 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
 
       {/* TAB 3: COMPANIES MASTER */}
       {activeTab === 'master_company' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Add Pharma Manufacturer</h3>
-            <form onSubmit={handleCreateCompany} className="space-y-3">
+        <div className="space-y-4 registration">
+          <details className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+            <summary className="cursor-pointer font-bold">Register supplier <small>· F7</small></summary>
+            <form onSubmit={handleCreateCompany} className="registration-grid">
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Company Name</label>
-                <input
+                <label htmlFor="reg-compName" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Company Name</label>
+                <input id="reg-compName"
                   type="text"
                   required
                   value={compName}
@@ -423,8 +428,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Code</label>
-                <input
+                <label htmlFor="reg-compCode" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Code</label>
+                <input id="reg-compCode"
                   type="text"
                   value={compCode}
                   onChange={(e) => setCompCode(e.target.value)}
@@ -433,8 +438,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Phone</label>
-                <input
+                <label htmlFor="reg-compPhone" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Phone</label>
+                <input id="reg-compPhone"
                   type="text"
                   value={compPhone}
                   onChange={(e) => setCompPhone(e.target.value)}
@@ -443,8 +448,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Payment Terms (Days)</label>
-                <input
+                <label htmlFor="reg-compDays" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Payment Terms (Days)</label>
+                <input id="reg-compDays"
                   type="number"
                   value={compDays}
                   onChange={(e) => setCompDays(e.target.value)}
@@ -452,8 +457,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Address</label>
-                <input
+                <label htmlFor="reg-compAddress" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Address</label>
+                <input id="reg-compAddress"
                   type="text"
                   value={compAddress}
                   onChange={(e) => setCompAddress(e.target.value)}
@@ -468,7 +473,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 Add Pharma Company
               </button>
             </form>
-          </div>
+          </details>
 
           <div className="lg:col-span-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
@@ -510,13 +515,13 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
 
       {/* TAB 4: MEDICAL STORES MASTER */}
       {activeTab === 'master_store' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Add New Medical Store</h3>
-            <form onSubmit={handleCreateCustomer} className="space-y-3">
+        <div className="space-y-4 registration">
+          <details className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+            <summary className="cursor-pointer font-bold">Register medical store <small>· F7</small></summary>
+            <form onSubmit={handleCreateCustomer} className="registration-grid">
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Store Name</label>
-                <input
+                <label htmlFor="reg-storeName" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Store Name</label>
+                <input id="reg-storeName"
                   type="text"
                   required
                   value={storeName}
@@ -526,8 +531,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Owner Name</label>
-                <input
+                <label htmlFor="reg-ownerName" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Owner Name</label>
+                <input id="reg-ownerName"
                   type="text"
                   value={ownerName}
                   onChange={(e) => setOwnerName(e.target.value)}
@@ -536,8 +541,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Phone Number</label>
-                <input
+                <label htmlFor="reg-storePhone" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Phone Number</label>
+                <input id="reg-storePhone"
                   type="text"
                   required
                   value={storePhone}
@@ -547,8 +552,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Route / Area Tagging</label>
-                <input
+                <label htmlFor="reg-storeRoute" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Route / Area Tagging</label>
+                <input id="reg-storeRoute"
                   type="text"
                   required
                   value={storeRoute}
@@ -558,8 +563,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Drug License #</label>
-                <input
+                <label htmlFor="reg-storeLicense" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Drug License #</label>
+                <input id="reg-storeLicense"
                   type="text"
                   value={storeLicense}
                   onChange={(e) => setStoreLicense(e.target.value)}
@@ -569,8 +574,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Credit Limit</label>
-                  <input
+                  <label htmlFor="reg-storeCreditLimit" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Credit Limit</label>
+                  <input id="reg-storeCreditLimit"
                     type="number"
                     value={storeCreditLimit}
                     onChange={(e) => setStoreCreditLimit(e.target.value)}
@@ -578,8 +583,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Credit Days</label>
-                  <input
+                  <label htmlFor="reg-storeCreditDays" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Credit Days</label>
+                  <input id="reg-storeCreditDays"
                     type="number"
                     value={storeCreditDays}
                     onChange={(e) => setStoreCreditDays(e.target.value)}
@@ -588,8 +593,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Address</label>
-                <input
+                <label htmlFor="reg-storeAddress" className="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1">Address</label>
+                <input id="reg-storeAddress"
                   type="text"
                   required
                   value={storeAddress}
@@ -605,7 +610,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                 Register Medical Store
               </button>
             </form>
-          </div>
+          </details>
 
           <div className="lg:col-span-2 bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
@@ -647,6 +652,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                               onClick={() => navigateWorkspace(workspacePaths.billing + '?store=' + encodeURIComponent(c._id))}>
                               New invoice
                             </button>
+                            <button type="button" className="font-semibold text-[var(--primary)] underline"
+                              onClick={()=>navigateWorkspace(workspacePaths.sales+'?store='+encodeURIComponent(c._id))}>Purchase report</button>
                             <button type="button" className="text-[var(--primary)] hover:underline"
                               onClick={() => openPayment('customer', c._id)}>
                               Receive payment
@@ -758,7 +765,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
       )}
 
       {/* TAB 6: FAST VS SLOW */}
-      {activeTab === 'fast_slow' && fastSlow && (
+      {activeTab === 'fast_slow' && dateBar}
+      {activeTab === 'fast_slow' && !loading && !loadError && fastSlow && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)] flex items-center gap-2">
@@ -888,6 +896,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
               Daily Expense Book & Cash Outflow
             </h3>
+            {dateBar}
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left font-mono">
                 <thead>
@@ -899,11 +908,11 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
-                  {expenses.map((e) => (
+                  {(!loading && !loadError ? expenses:[]).map((e) => (
                     <tr key={e._id} className="hover:bg-[var(--bg-hover)]">
                       <td className="py-3 px-3 font-sans font-medium text-[var(--text-primary)]">{e.title}</td>
                       <td className="py-3 px-3 text-[var(--text-secondary)] text-xs font-sans capitalize">{e.category?.replace('_', ' ')}</td>
-                      <td className="py-3 px-3 text-[var(--text-secondary)]">{new Date(e.date).toLocaleDateString()}</td>
+                      <td className="py-3 px-3 text-[var(--text-secondary)]">{pakistanDate(e.date)}</td>
                       <td className="py-3 px-3 text-right font-bold text-[var(--danger-text)]">Rs. {e.amount?.toLocaleString()}</td>
                     </tr>
                   ))}

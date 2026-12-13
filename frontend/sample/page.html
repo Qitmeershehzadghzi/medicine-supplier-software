@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PharmaDistro · November closing | Simulated</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1140px;background:#f1f5f4;color:#133637;font:15px/1.45 Arial,sans-serif;font-variant-numeric:tabular-nums;padding:24px}header,nav,.line,.flex{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{margin-bottom:18px}header b{font-size:20px}small,sub{font-size:12px;color:#587071}em{font:700 11px Arial;letter-spacing:1px;color:#8a4b11;background:#ffefd6;border-radius:5px;padding:6px 9px}
+button,input{font:inherit;border:1px solid #d1dfdc;background:white;color:inherit;padding:10px 13px;border-radius:8px;cursor:pointer}input{max-width:100%;cursor:text}button:hover,button.active{background:#0e6458;color:white}
+nav{justify-content:flex-start;margin:18px 0;gap:6px}nav button{font-size:14px}
+.hero{padding:26px;background:#073c39;color:white;border-radius:16px}.hero small{color:#b2e5ce;letter-spacing:1.5px;font-weight:bold}h1,h2,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:18px;margin:0 0 10px}p{margin-top:9px} .stats,.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.stats{grid-template-columns:repeat(4,1fr);margin-top:24px}.stats b{display:block;font-size:clamp(17px,2vw,25px);letter-spacing:-.6px}.stats span{color:#d6eee7;font-size:13px}article{padding:20px;background:white;border-radius:13px;border:1px solid #d6e4df;min-width:0}.line{padding:7px 0;border-bottom:1px solid #e6efed;font-size:14px}.line:last-child{border:none;color:#056653;font-weight:bold}.note{background:#d9efe7;padding:15px 18px;border-radius:12px;margin-top:14px}footer{font-size:12px;margin:16px 0;color:#536f6b}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px;text-align:left;margin-top:12px}th,td{border-bottom:1px solid #dfe9e6;padding:10px 8px;white-space:nowrap}th{color:#486862;background:#f1f6f4}td:last-child,th:last-child{text-align:right}td:last-child{font-weight:bold}td button{padding:4px 8px;color:#006455}.invoice{background:white;padding:24px}.invoice h1{margin:25px 0}.invoice .sums{max-width:380px;margin:24px 0 25px auto}.bars{display:flex;gap:4px;align-items:end;height:100px;margin:10px 0}.bars div{background:#16806f;border-radius:3px 3px 0 0;flex:1}.bars div:hover{background:#d39b43}
+@media(max-width:760px){body{padding:12px}.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.hero,article,.invoice{padding:14px}h1{font-size:24px}.stats b{font-size:17px}nav{flex-wrap:nowrap;overflow:auto}nav button{white-space:nowrap}.line{font-size:13px}.hero p{font-size:13px}}
+@page{size:A4;margin:10mm}
+@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{padding:0;background:white;font-size:13px}nav,button,input,.skip{display:none!important}.hero{padding:18px}.stats{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:1fr 1fr;gap:10px}.line{padding:3px 0;font-size:12px}article{padding:13px}.invoice{padding:0;break-after:page}.invoice:last-child{break-after:auto}.scroll{overflow:visible}td,th{font-size:11px;padding:7px 4px;white-space:normal}td button{display:inline!important;border:none;padding:0}.bars{height:52px}}
+#trial{display:grid;gap:16px;margin-top:18px;max-width:540px}#trial label{display:grid;gap:4px;min-width:0}#trial select{padding:12px;font:inherit;border-radius:8px;max-width:100%}#trial button:disabled{opacity:.45}
+</style>
+<header id="top"><a href="/home" class="skip" style="color:inherit">← Exit demo</a><b>PharmaDistro <small> / Karachi</small></b><em>SIMULATED DATA · NOV 2026</em><button onclick="sale()">Test sale</button><button onclick="location.reload()">Reset demo</button><button onclick="print()">Print / PDF</button></header>
+<nav id="tabs"></nav><main id="view"></main>
+<script>
+function render(){
+const F=D.summary.financials,C=D.cash.totals,B=D.bills.slice().reverse(),M=D.cash.entries;
+const sum=(rows,fn)=>rows.reduce((n,r)=>n+fn(r),0),fmt=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),day=d=>d.slice(8,10)+' Nov',items=a=>a.flatMap(i=>i.items),name=id=>D.stock.find(s=>s._id===id).brandName,store=id=>D.Customer.find(c=>c._id===id).storeName;
+const ar=sum(D.Customer,r=>r.currentBalance),ap=sum(D.Company,r=>r.currentBalance),cost=sum(D.BatchStock,r=>r.costPriceBox*r.totalBoxesAvailable),buy=sum(D.purchases,r=>r.netAmount),sold=sum(items(B),i=>i.quantityBoxes),bonus=sum(items(B),i=>i.bonusBoxes),ret=sum(items(D.ReturnClaim),i=>i.quantityBoxes);
+const lines=a=>a.map(([k,v])=>`<div class="line"><span>${k}</span><b>${typeof v==='number'?fmt(v):v}</b></div>`).join('');
+const box=(title,a)=>`<article><h2>${title}</h2>${lines(a)}</article>`;
+const table=(h,rows)=>`<div class="scroll"><table><thead><tr>${h.map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
+const daily=Array.from({length:30},(_,i)=>{const match=d=>+d.slice(8,10)===i+1,a=B.filter(b=>match(b.invoiceDate)),m=M.filter(b=>match(b.date));return [i+1,a.length,sum(items(a),l=>l.quantityBoxes+l.bonusBoxes),sum(a,b=>b.netAmount),sum(m,r=>r.moneyIn),sum(m,r=>r.moneyOut)]});
+const view=document.getElementById('view'),tabs=document.getElementById('tabs');
+function overview(){
+view.innerHTML=`<div class="hero"><small>01 – 30 NOVEMBER 2026 &nbsp; / &nbsp; PKR</small><h1>Month-end review</h1><p>${B.length} delivered invoices · 16 stores · 3 suppliers · 18 medicines</p>
+<div class="stats">${[['Net sales',F.netSales],['Operating profit',F.operatingProfit],['Cash movement',C.net],['Closing stock at cost',cost]].map(([k,v])=>'<div><span>'+k+'</span><b>'+fmt(v)+'</b></div>').join('')}</div></div>
+<div class="grid">${box('Profit & loss',[['Gross billed',D.summary.totalGross],['Discounts',-D.summary.totalDiscount],['Return credits',-F.returnCredits],['Net sales',F.netSales],['Cost of goods sold',cost-buy],['Operating expenses',-F.operatingExpenses],['Operating profit',F.operatingProfit]])}
+${box('Cash & bank',[['Opening funds (assumed)',400000],['Cash sales',sum(M.filter(e=>e.kind==='sale'),e=>e.moneyIn)],['Store collections',sum(M.filter(e=>e.kind==='payment_in'),e=>e.moneyIn)],['Supplier payments',ap-buy],['Expenses paid',-F.operatingExpenses],['Net movement',C.net],['Closing funds',400000+C.net]])}
+${box('Stock movement · boxes',[['Opening stock','0'],['Received','6,840'],['Invoiced',String(-sold)],['Free boxes',String(-bonus)],['Returned to stock','+'+ret],['Closing boxes',String(sum(D.stock,s=>s.onHand))]])}
+${box('Why cash fell despite profit',[['Operating profit',F.operatingProfit],['Stock purchased but unsold',-cost],['Uncollected sales',-ar],['Unpaid supplier bills',ap],['Net cash movement',C.net]])}</div>
+<div class="note"><b>Closing check</b> &nbsp; Closing funds + inventory + receivables − payables = PKR ${fmt(400000+C.net+cost+ar-ap)}. This matches opening funds plus operating profit.</div>
+<article style="margin-top:14px"><div class="flex"><h2>Daily invoiced sales</h2><small>After discounts, before returns</small></div><div class="bars">${daily.map(r=>`<div title="${r[0]} Nov · PKR ${fmt(r[3])}" style="height:${r[3]*100/Math.max(...daily.map(a=>a[3]))}%"></div>`).join('')}</div><div class="flex"><small>1 Nov</small><small>15 Nov</small><small>30 Nov</small></div></article>
+<footer>Simulated opening funds of PKR 400,000 are a reporting assumption. Opening stock and party balances are zero. Operating profit excludes tax, interest and depreciation. This demo runs only in this tab. Reload to reset it. No entries are posted to your business.</footer>`}
+function invoice(i){const b=B[i];return `<section class="invoice"><header><b>PharmaDistro / Karachi</b><em>DEMO ONLY · NOT FOR PAYMENT</em></header><h1>Sales invoice</h1><div class="flex"><b>${b.invoiceNumber}</b><span>${day(b.invoiceDate)} 2026 · Delivered</span></div><p>${b.customer.storeName} · ${b.customer.routeArea}</p>
+${table(['Medicine','Batch','Expiry','Boxes','Free','Rate','Disc.','Net PKR'],b.items.map(l=>[l.medicineName+' '+l.medicineStrength,l.batchNumber,l.expiryDate.slice(0,10),l.quantityBoxes,l.bonusBoxes,fmt(l.tpPriceBox),l.discountPercent+'%',fmt(l.lineTotal)]))}
+<div class="sums">${lines([['Gross',b.grossAmount],['Discount',-b.totalDiscountAmount],['Invoice total',b.netAmount],['Paid at issue',b.paidAmount],['Balance at 30 November',b.creditAmount]])}</div>
+<footer>Payment terms · ${b.paymentMode.toUpperCase()} &nbsp; / &nbsp; Balances include later collections and credits allocated to this invoice.<br>Simulated transaction ${i+1} of ${B.length} · For software testing only.</footer></section>`}
+function showBill(i){view.innerHTML='<button onclick="show(1)">← Invoices</button>'+invoice(i);scrollTo(0,0)}
+const labels=['Closing','Invoices','Daily totals','Medicines','Suppliers','Stores','Cash book','Returns','Dispatch','Purchases'];
+function show(i){
+tabs.innerHTML=labels.map((l,j)=>`<button class="${i===j?'active':''}" onclick="show(${j})">${l}</button>`).join('');
+if(!i)return overview();
+let h,r;
+if(i===1){h=['Invoice','Date','Store','Boxes incl. free','Net PKR','Due PKR'];r=B.map((b,j)=>[`<button onclick="showBill(${j})">${b.invoiceNumber}</button>`,day(b.invoiceDate),b.customer.storeName,sum(b.items,l=>l.quantityBoxes+l.bonusBoxes),fmt(b.netAmount),fmt(b.creditAmount)])}
+if(i===2){h=['November','Invoices','Boxes out','Invoiced','Cash in','Cash out','Net cash'];r=daily.map(a=>[...a.slice(0,3),...a.slice(3).map(fmt),fmt(a[4]-a[5])])}
+if(i===3){h=['Medicine','Supplier','In','Billed','Free','Back','Left','Cost value'];r=D.stock.map(s=>{const a=items(B).filter(x=>x.medicine===s._id);return [s.brandName+' '+s.strength,s.company.name,sum(items(D.purchases).filter(x=>x.medicine._id===s._id),x=>x.totalBoxes),sum(a,x=>x.quantityBoxes),sum(a,x=>x.bonusBoxes),sum(items(D.ReturnClaim).filter(x=>x.medicine===s._id),x=>x.quantityBoxes),s.onHand,fmt(sum(D.BatchStock.filter(x=>x.medicine===s._id),x=>x.totalBoxesAvailable*x.costPriceBox))]})}
+if(i===4||i===5){const cust=i===5;h=cust?['Store','Invoices PKR','Return credit','Collected','Receivable']:['Supplier','Purchases','Paid','Payable'];r=(cust?D.Customer:D.Company).map(s=>{const a=D.LedgerEntry.filter(e=>(cust?e.customer:e.company)===s._id),val=k=>sum(a.filter(e=>e.transactionType===k),e=>e.credit);return cust?[s.storeName,fmt(sum(a,e=>e.debit)),fmt(val('sales_return')),fmt(val('sale')+val('payment_in')),fmt(s.currentBalance)]:[s.name,fmt(sum(a,e=>e.credit)),fmt(sum(a,e=>e.debit)),fmt(s.currentBalance)]})}
+if(i===6){h=['Date','Activity','Party / description','Reference','In','Out'];r=M.filter(x=>x.moneyIn||x.moneyOut).map(x=>[day(x.date),x.kind.replaceAll('_',' '),x.party||x.description,x.reference||'—',fmt(x.moneyIn),fmt(x.moneyOut)])}
+if(i===7){h=['Date','Claim','Store','Medicine','Boxes','Credit'];r=D.ReturnClaim.map(x=>[day(x.claimDate),x.claimNumber,store(x.customer),name(x.items[0].medicine),x.items[0].quantityBoxes,fmt(x.totalAmount)])}
+if(i===8){h=['Date','Sheet','Route','Invoices','Status'];r=D.DeliverySheet.map(x=>[day(x.date),x.sheetNumber,x.routeArea,x.count,x.status])}
+if(i===9){h=['Date','Bill','Supplier','Boxes','Total PKR'];r=D.purchases.map(x=>[day(x.billDate),x.billNumber,x.company.name,sum(x.items,l=>l.totalBoxes),fmt(x.netAmount)])}
+view.innerHTML=`<article><div class="flex"><h2>${labels[i]} · PKR</h2><input id="search" placeholder="Search records" type="search"></div><div id="rows"></div></article>`;
+const render=q=>document.getElementById('rows').innerHTML=table(h,r.filter(a=>a.join(' ').toLowerCase().includes(q.toLowerCase())));
+document.getElementById('search').oninput=e=>render(e.target.value);render('')}
+Object.assign(window,{show,showBill}); show(0)
+}
+const D=__DATA__;
+__ACTIONS__
+render()
+</script></html>

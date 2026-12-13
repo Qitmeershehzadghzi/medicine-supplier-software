@@ -23,3 +23,11 @@ export function navigateWorkspace(path, { replace = false } = {}) {
   window.dispatchEvent(new Event(navigationEvent));
   window.scrollTo({ top: 0 });
 }
+
+// Keep standard browser behavior for modified clicks and new tabs.
+export function followWorkspaceLink(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+      event.shiftKey || event.altKey || event.currentTarget.target) return;
+  event.preventDefault();
+  navigateWorkspace(event.currentTarget.getAttribute('href'));
+}

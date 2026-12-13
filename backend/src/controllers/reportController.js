@@ -1,3 +1,5 @@
+import { profitTotals } from '../utils/reportTotals.js';
+import { toDateFilter } from '../utils/reportRange.js';
 import ReturnClaim from '../models/ReturnClaim.js';
 import StockAdjustment from '../models/StockAdjustment.js';
 import { financialSummary } from '../utils/financialSummary.js';
@@ -8,21 +10,10 @@ import Customer from '../models/Customer.js';
 import Company from '../models/Company.js';
 import Expense from '../models/Expense.js';
 
-const toDateFilter = (startDate, endDate) => {
-  const range = {};
-  if (startDate) range.$gte = new Date(startDate);
-  if (endDate) {
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    range.$lte = end;
-  }
-  return range;
-};
-
 export const getDashboardSummary = async (req, res, next) => {
   try {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const day = new Date(Date.now()+5*3600000).toISOString().slice(0,10);
+    const today = toDateFilter(day,day);
 
     const now = new Date();
     const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -32,7 +23,7 @@ export const getDashboardSummary = async (req, res, next) => {
     ]);
     const [[sales], [customers], [companies], [inventory], nearExpiryCount, expiredCount, [expenses]] = await Promise.all([
       SalesBill.aggregate([
-        { $match: { cancelledAt: null, invoiceDate: { $gte: today } } },
+        { $match: { cancelledAt: null, invoiceDate: today } },
         { $group: { _id: null, amount: { $sum: '$netAmount' }, profit: { $sum: '$totalProfit' }, count: { $sum: 1 } } }
       ]),
       balanceTotal(Customer),
@@ -43,7 +34,7 @@ export const getDashboardSummary = async (req, res, next) => {
       ]),
       BatchStock.countDocuments({ totalBoxesAvailable: { $gt: 0 }, expiryDate: { $gt: now, $lte: in30Days } }),
       BatchStock.countDocuments({ totalBoxesAvailable: { $gt: 0 }, expiryDate: { $lte: now } }),
-      Expense.aggregate([{ $match: { date: { $gte: today } } }, { $group: { _id: null, total: { $sum: '$amount' } } }])
+      Expense.aggregate([{ $match: { date: today } }, { $group: { _id: null, total: { $sum: '$amount' } } }])
     ]);
 
     res.json({
@@ -72,6 +63,10 @@ export const getDailySalesReport = async (req, res, next) => {
     const dateFilter = startDate || endDate ? toDateFilter(startDate, endDate) : null;
     if (dateFilter && Object.values(dateFilter).some(d => !Number.isFinite(d.getTime()))) return res.status(400).json({ success: false, message: 'Invalid report dates' });
 
+    if(req.query.view==='summary'){
+      const financials=await profitTotals(dateFilter);
+      return res.json({success:true,data:{summary:{financials}}});
+    }
     const query = { cancelledAt: null };
     if (startDate || endDate) query.invoiceDate = toDateFilter(startDate, endDate);
 
@@ -137,8 +132,9 @@ export const getFastSlowMovingReport = async (req, res, next) => {
     const soldMedicineIds = salesAgg.map(s => s._id?.toString()).filter(Boolean);
 
     // Load full medicine docs (with company) so the UI can show brand names
+    const allMedicines = await Medicine.find({ isActive: true }).populate('company', 'name').lean();
     const soldMeds = soldMedicineIds.length
-      ? await Medicine.find({ _id: { $in: soldMedicineIds }, isActive: true }).populate('company', 'name')
+      ? allMedicines
       : [];
     const medById = new Map(soldMeds.map(m => [m._id.toString(), m]));
 
@@ -153,7 +149,7 @@ export const getFastSlowMovingReport = async (req, res, next) => {
       }));
 
     // Medicines with zero sales in the period -> slow moving radar
-    const allMedicines = await Medicine.find({ isActive: true }).populate('company', 'name');
+
     const soldSet = new Set(soldMedicineIds);
     const slowMoving = allMedicines
       .filter(m => !soldSet.has(m._id.toString()))

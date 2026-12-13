@@ -1,3 +1,4 @@
+import { toDateFilter } from '../utils/reportRange.js';
 import { recordAudit } from '../services/auditService.js';
 import { authorize } from '../middleware/workspaceRoles.js';
 import express from 'express';
@@ -23,12 +24,8 @@ router.get('/sheets', async (req, res, next) => {
       query.deliveryBoy = deliveryBoyId;
     }
 
-    if (date) {
-      const d = new Date(date);
-      const startOfDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      const endOfDay = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-      query.date = { $gte: startOfDay, $lt: endOfDay };
-    }
+    const {startDate,endDate}=req.query;
+    if(date||startDate||endDate) query.date=toDateFilter(date||startDate,date||endDate);
     if (status) query.status = status;
 
     const sheets = await DeliverySheet.find(query)

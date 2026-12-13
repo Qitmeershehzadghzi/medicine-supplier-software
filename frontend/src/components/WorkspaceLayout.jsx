@@ -1,16 +1,64 @@
+import { useDeskKeys } from './useDeskKeys';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, LayoutGrid, Menu, Search, Settings, X } from 'lucide-react';
 
-function Navigation({ groups, homeItem, active, activeItem, onSelect }) {
+function Navigation({ groups, homeItem, active, onSelect }) {
   const [query, setQuery] = useState('');
   const activeGroup = groups.find(group => group.items.some(item => item.key === active))?.key;
-  const [openGroup, setOpenGroup] = useState(activeGroup);
+  const [openGroup, setOpenGroup] = useState(desktop ? null : activeGroup);
   const search = query.trim().toLowerCase();
   const results = search
     ? [homeItem, ...groups.flatMap(group => group.items)].filter(item => item?.label.toLowerCase().includes(search))
     : [];
 
-  useEffect(() => { setOpenGroup(activeGroup); }, [activeGroup]);
+  const bar = useRef(null);
+  const timer = useRef();
+  const hovered = useRef(null);
+  useEffect(() => {
+    setOpenGroup(desktop ? null : activeGroup);
+    if (!desktop) return;
+    function outside(event) {
+      if (!bar.current?.contains(event.target)) {
+        setOpenGroup(null);
+        setQuery('');
+      }
+    }
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      clearTimeout(timer.current);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [desktop, activeGroup]);
+
+  function handleKeys(event) {
+    const { target, key } = event;
+    const parent = target.closest('.workspace-nav-children')?.previousElementSibling;
+    const trigger = parent || target.closest('.workspace-nav-group');
+    clearTimeout(timer.current);
+    hovered.current = null;
+    if (key === 'Escape' && (openGroup || query)) {
+      event.preventDefault();
+      event.stopPropagation();
+      trigger?.focus();
+      setOpenGroup(null);
+      setQuery('');
+    } else if (target.matches('button') && !search && ['ArrowLeft', 'ArrowRight'].includes(key)) {
+      event.preventDefault();
+      const buttons = [...bar.current.querySelectorAll('.workspace-nav-items > button, .workspace-nav-group')];
+      const index = buttons.indexOf(trigger || target);
+      const next = buttons[(index + buttons.length + (key === 'ArrowRight' ? 1 : -1)) % buttons.length];
+      next.focus();
+      setOpenGroup(openGroup && next.dataset.group || null);
+    } else if (trigger && ['ArrowDown', 'ArrowUp'].includes(key)) {
+      event.preventDefault();
+      setOpenGroup(trigger.dataset.group);
+      requestAnimationFrame(() => {
+        const links = [...(trigger.nextElementSibling?.querySelectorAll('button') || [])];
+        const index = parent ? links.indexOf(target) : (key === 'ArrowDown' ? -1 : 0);
+        links[(index + links.length + (key === 'ArrowDown' ? 1 : -1)) % links.length]?.focus();
+      });
+    }
+  }
 
   const isCurrent = item => (activeItem ? item === activeItem : item?.key === active);
 
@@ -18,7 +66,7 @@ function Navigation({ groups, homeItem, active, activeItem, onSelect }) {
     const { key, label, icon: Icon, shortcut } = item;
     return (
       <button key={key} type="button" className={'workspace-nav-link' + (nested ? ' workspace-nav-link--nested' : '')}
-        aria-current={isCurrent(item) ? 'page' : undefined} onClick={() => { setQuery(''); onSelect(key); }}>
+        aria-current={active === key ? 'page' : undefined} onClick={() => { setQuery(''); onSelect(key); }}>
         {Icon && <Icon size={nested ? 17 : 19} aria-hidden="true" />}
         <span>{label}</span>
         {shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
@@ -27,7 +75,13 @@ function Navigation({ groups, homeItem, active, activeItem, onSelect }) {
   }
 
   return (
-    <nav className="workspace-navigation" aria-label="Workspace">
+    <nav ref={bar} onKeyDown={desktop ? handleKeys : undefined}
+      onBlur={event => {
+        if (desktop && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          setOpenGroup(null);
+          setQuery('');
+        }
+      }} className="workspace-navigation" aria-label="Workspace">
       <form role="search" className="workspace-search" onSubmit={event => {
         event.preventDefault();
         if (results.length) {
@@ -36,10 +90,10 @@ function Navigation({ groups, homeItem, active, activeItem, onSelect }) {
         }
       }}>
         <Search size={17} aria-hidden="true" />
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label="Find a screen" placeholder="Find a screen" />
+        <input type="search" value={query} onChange={event => { if (desktop) setOpenGroup(null); setQuery(event.target.value); }} aria-label="Find a screen" placeholder="Find a screen · Alt+M" />
       </form>
       {search ? (
-        <div className="workspace-nav-items">
+        <div className="workspace-nav-items screen-results">
           {results.map(item => renderItem(item))}
           {!results.length && <p className="px-2 py-3 text-sm text-[var(--text-secondary)]">No matching screens.</p>}
         </div>
@@ -47,9 +101,27 @@ function Navigation({ groups, homeItem, active, activeItem, onSelect }) {
         <div className="workspace-nav-items">
           {homeItem && renderItem(homeItem)}
           {groups.map(({ key, label, icon: Icon, items }) => (
-            <div key={key}>
+            <div key={key} onPointerEnter={event => {
+              if (!desktop || event.pointerType !== 'mouse') return;
+              clearTimeout(timer.current);
+              hovered.current = key;
+              setOpenGroup(key);
+            }} onPointerLeave={event => {
+              if (!desktop || event.pointerType !== 'mouse') return;
+              hovered.current = null;
+              const group = event.currentTarget;
+              timer.current = setTimeout(() => {
+                if (!group.querySelector('.workspace-nav-children :focus')) {
+                  setOpenGroup(current => current === key ? null : current);
+                }
+              }, 150);
+            }}>
               <button type="button" className="workspace-nav-link workspace-nav-group" aria-expanded={openGroup === key}
-                data-active={activeGroup === key || undefined} onClick={() => setOpenGroup(openGroup === key ? null : key)}>
+                data-group={key} data-active={activeGroup === key || undefined}
+                onClick={event => {
+                  setOpenGroup(openGroup === key && !(event.detail && hovered.current === key) ? null : key);
+                  hovered.current = null;
+                }}>
                 {Icon && <Icon size={19} aria-hidden="true" />}
                 <span>{label}</span>
                 <ChevronDown size={16} aria-hidden="true" />
@@ -139,6 +211,7 @@ function TopNavigation({ groups, homeItem, active, activeItem, onSelect }) {
 
 export default function WorkspaceLayout({ navGroups = [], primaryNav = [], moreNav = [], homeItem, active, onSelect, title, action, children }) {
   const menuRef = useRef(null);
+  useDeskKeys(menuRef);
   const menuTitle = useId();
   const groups = navGroups.length ? navGroups : [
     ...(primaryNav.length ? [{ key: 'main', label: 'Workspace', icon: LayoutGrid, items: primaryNav }] : []),
@@ -169,7 +242,9 @@ export default function WorkspaceLayout({ navGroups = [], primaryNav = [], moreN
 
   return (
     <div className="workspace-shell">
-      <TopNavigation groups={groups} homeItem={homeItem} active={active} activeItem={activeItem} onSelect={navigate} />
+      <aside className="workspace-sidebar">
+        <Navigation groups={groups} homeItem={homeItem} active={active} onSelect={navigate} />
+      </aside>
       <div className="workspace-page">
         {!isHome && (
           <div className="workspace-crumb">

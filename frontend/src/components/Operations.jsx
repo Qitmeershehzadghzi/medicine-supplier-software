@@ -1,3 +1,5 @@
+import Period, { pakistanDate } from './Period';
+import { followWorkspaceLink } from '../useWorkspaceLocation.js';
 import InvoicePrintModal from './InvoicePrintModal';
 import InvoiceEditor from './InvoiceEditor';
 import ReceiveStockForm from './ReceiveStockForm';
@@ -6,36 +8,31 @@ import api from '../api/client';
 import { workspacePaths } from '../workspaceRoutes.js';
 
 const money = value => Number(value || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const date = value => value ? new Date(value).toLocaleDateString('en-PK') : '—';
+const date = value => value ? pakistanDate(value) : '—';
 const field = 'block min-h-[44px] min-w-0 w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-base';
 const button = 'min-h-[44px] px-4 py-2 rounded-lg bg-[var(--btn-primary)] text-white disabled:opacity-40';
 function Table({ headers, rows }) {
-  return <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{headers.map(h => <th key={h} className="p-3 text-[var(--text-secondary)] border-b border-[var(--border-strong)]">{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="p-3 border-b border-[var(--border)]">{c}</td>)}</tr>)}</tbody></table>{!rows.length && <p className="p-6 text-[var(--text-secondary)]">No records found.</p>}</div>;
+  return <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{headers.map(h => <th key={h} className="p-3 text-[var(--text-secondary)] border-b border-[var(--border-strong)]">{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i} tabIndex={r.some(c => React.isValidElement(c)) ? undefined : -1}>{r.map((c, j) => <td key={j} className="p-3 border-b border-[var(--border)]">{c}</td>)}</tr>)}</tbody></table>{!rows.length && <p className="p-6 text-[var(--text-secondary)]">No records found.</p>}</div>;
 }
 export default function Operations({ mode, companies, customers, medicines, onSaved, readOnly = false, canCancel = false,
-  canManageCatalog = false, initialMedicineId = '', catalogLoading = false }) {
+  canManageCatalog = false, initialMedicineId = '', catalogLoading = false, initialStore = '' }) {
   const [records, setRecords] = useState([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false), [search, setSearch] = useState('');
   const [party, setParty] = useState(''), [partyType, setPartyType] = useState('customer'), [balance, setBalance] = useState(0);
-  const [dateFrom, setDateFrom] = useState(''), [dateTo, setDateTo] = useState('');
   const [invoice, setInvoice] = useState(null);
   const [editing, setEditing] = useState(false);
   const [opening, setOpening] = useState('');
   const [page, setPage] = useState(1), [hasMore, setHasMore] = useState(false);
   const [registerSearch, setRegisterSearch] = useState('');
   const [stockStatus, setStockStatus] = useState('all');
-  const parties = partyType === 'company' && mode === 'statements' ? companies : customers;
+  const parties = mode === 'purchases' ? companies : partyType === 'company' && mode === 'statements' ? companies : customers;
   const initialMedicine = initialMedicineId ? medicines.find(item => item._id === initialMedicineId && item.isActive) : undefined;
   const load = async signal => {
     setLoading(true); setError('');
     try {
       if (mode === 'statements' && !party) { setRecords([]); return; }
       const path = { inventory: '/inventory/batches', purchases: '/purchases', sales: '/sales', statements: `/ledgers/${partyType}/${party}` }[mode];
-      const params = mode === 'sales'
-        ? { view: 'register', page, search: registerSearch, customerId: party || undefined }
-        : mode === 'statements'
-          ? { startDate: dateFrom || undefined, endDate: dateTo || undefined }
-          : undefined;
+      const params = mode === 'sales' ? { view: 'register', page, search: registerSearch, customerId: party || undefined } : undefined;
       const { data } = await api.get(path, { signal, params });
       if (signal?.aborted) return;
       setRecords(mode === 'statements' ? data.data.entries : data.data);
@@ -48,7 +45,7 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
-  }, [mode, party, partyType, page, registerSearch, dateFrom, dateTo]);
+  }, [mode, party, partyType, page, registerSearch]);
   useEffect(() => {
     if (mode !== 'sales') return;
     const timer = setTimeout(() => { setRegisterSearch(search.trim()); setPage(1); }, 250);
@@ -56,10 +53,10 @@ export default function Operations({ mode, companies, customers, medicines, onSa
   }, [mode, search]);
   const exportCsv = async () => {
     let rows = records;
-    if (mode === 'sales') {
+    if (register) {
       try {
-        const { data } = await api.get('/sales', { params: { view: 'register', customerId: party || undefined } });
-        rows = data.data;
+        const { data } = await api.get(path, {params});
+        rows = mode==='statements'?data.data.entries:data.data;
       } catch (err) {
         setError(err.response?.data?.message || 'Could not export invoices. Please retry.');
         return;
@@ -72,47 +69,47 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     const a = document.createElement('a'); a.href = url; a.download = `${mode}-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(url);
   };
   async function openInvoice(row) {
-    if (mode !== 'sales') { setInvoice(row); return; }
+
     if (opening) return;
     setOpening(row._id);
     setError('');
     try {
-      const { data } = await api.get('/sales/' + row._id);
+      const { data } = await api.get(path + '/' + row._id);
       setInvoice(data.data);
     } catch (err) { setError(err.response?.data?.message || 'Could not open the invoice. Please retry.'); }
     finally { setOpening(''); }
   }
-  const filtered = mode === 'sales' ? records : records.filter(r => JSON.stringify(r).toLowerCase().includes(search.toLowerCase()) && (mode !== 'inventory' || stockStatus === 'all' || (stockStatus === 'damaged' ? r.isDamaged : !r.isDamaged && r.expiryStatus === stockStatus)));
+  const filtered = register ? records : records.filter(r => JSON.stringify(r).toLowerCase().includes(search.toLowerCase()) && (mode !== 'inventory' || stockStatus === 'all' || (stockStatus === 'damaged' ? r.isDamaged : !r.isDamaged && r.expiryStatus === stockStatus)));
   const lowStock = medicines.filter(m => Number(m.totalStockBoxes || 0) <= Number(m.reorderLevelBoxes || 0));
   return <section className="min-w-0 space-y-5 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)] p-4 sm:p-5">
-    <div className="flex flex-wrap gap-3 items-center justify-between"><h2 className="text-xl font-bold">{{ inventory: 'Batch stock & expiry', purchases: 'Receive stock', sales: 'Wholesale sales & invoices', statements: 'Party statements' }[mode]}</h2><div className="flex gap-2"><button className={button} onClick={() => load()} disabled={loading}>Refresh</button><button className={button} onClick={exportCsv}>Export CSV</button></div></div>
+    <div className="flex flex-wrap gap-3 items-center justify-between"><h2 className="text-xl font-bold">{{ inventory: 'Batch stock & expiry', purchases: 'Receive stock', sales: 'Wholesale sales & invoices', statements: 'Party statements' }[mode]}</h2><div className="flex gap-2"><button className={button} onClick={() => load()} disabled={loading}>Refresh</button><button className={button} disabled={loading || (mode==='statements'&&!party)} onClick={exportCsv}>Export CSV</button></div></div>
     {error && <p role="alert" className="p-3 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)]">{error}</p>}
     {notice && <p role="status" className="p-3 rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">{notice}</p>}
     {mode === 'inventory' && <div className="space-y-4"><div className="grid sm:grid-cols-3 gap-3">{[['Expired batches', records.filter(r => r.expiryStatus === 'expired').length], ['Expires within 30 days', records.filter(r => r.expiryStatus === 'near_30_days').length], ['Medicines to reorder', lowStock.length]].map(([label, count]) => <div key={label} className="rounded-xl bg-[var(--bg-subtle)] p-4"><p className="text-[var(--text-secondary)]">{label}</p><strong className="text-2xl">{count}</strong></div>)}</div><label>Batch status<select className={field} value={stockStatus} onChange={e => setStockStatus(e.target.value)}>{[['all', 'All batches'], ['expired', 'Expired'], ['near_30_days', 'Expiry within 30 days'], ['near_90_days', 'Expiry in 31–90 days'], ['valid', 'Valid beyond 90 days'], ['damaged', 'Quarantined']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><details><summary className="cursor-pointer text-[var(--warning-text)]">Reorder list ({lowStock.length})</summary><Table headers={['Medicine', 'Company', 'Sellable boxes', 'Reorder level', 'Shortfall']} rows={lowStock.map(m => [m.brandName, m.company?.name, m.totalStockBoxes || 0, m.reorderLevelBoxes, Math.max(0, m.reorderLevelBoxes - (m.totalStockBoxes || 0))])} /></details></div>}
     {mode === 'purchases' && (initialMedicineId && !initialMedicine
       ? (catalogLoading ? <p role="status">Loading medicine…</p> : <div className="space-y-2">
         <p role="alert">This medicine is unavailable for restocking. Check the medicine or supplier in Company Stock.</p>
-        <a className="stock-batch-link" href={workspacePaths.inventory}>Company stock</a>
+        <a className="stock-batch-link" onClick={followWorkspaceLink} href={workspacePaths.inventory}>Company stock</a>
       </div>)
       : <ReceiveStockForm key={initialMedicine?._id || 'delivery'} companies={companies} medicines={medicines} initialMedicine={initialMedicine}
         canManageCatalog={canManageCatalog} onSaved={() => { load(); onSaved?.(); }} />)}
     {mode === 'purchases' && <h3 className="text-base font-bold">Recent purchases</h3>}
     {mode === 'inventory' && <div className="flex flex-wrap gap-2">
-      <a className="stock-batch-link" href={workspacePaths.inventory}>Company stock</a>
-      <a className={button + ' inline-flex items-center'} href={workspacePaths.purchases}>Receive stock</a>
+      <a className="stock-batch-link" onClick={followWorkspaceLink} href={workspacePaths.inventory}>Company stock</a>
+      <a className={button + ' inline-flex items-center'} onClick={followWorkspaceLink} href={workspacePaths.purchases}>Receive stock</a>
     </div>}
     {mode === 'sales' && !readOnly && <div className="flex flex-wrap items-end justify-between gap-3">
       <label className="grid min-w-0 gap-1">Medical store
-        <select className={field} value={party} onChange={e => { setPage(1); setParty(e.target.value); }}>
+        <select className={field} value={party} onChange={e => { changeParty(e.target.value); }}>
           <option value="">All stores</option>{customers.map(store => <option value={store._id} key={store._id}>{store.storeName}</option>)}
         </select>
       </label>
-      <a className={button + ' inline-flex items-center'} href={workspacePaths.billing + (party ? '?store=' + encodeURIComponent(party) : '')}>New invoice</a>
+      <a className={button + ' inline-flex items-center'} onClick={followWorkspaceLink} href={workspacePaths.billing + (party ? '?store=' + encodeURIComponent(party) : '')}>New invoice</a>
     </div>}
-    {mode === 'statements' && <div className="flex flex-wrap gap-3 items-end"><label>Party type<select className={field} value={partyType} onChange={e => { setPartyType(e.target.value); setParty(''); setBalance(0); }}><option value="customer">Medical store</option><option value="company">Company</option></select></label><label>Party<select className={field} value={party} onChange={e => setParty(e.target.value)}><option value="">Select party</option>{parties.map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label><label>From date<input type="date" className={field} value={dateFrom} max={dateTo || undefined} onChange={e => setDateFrom(e.target.value)} /></label><label>To date<input type="date" className={field} value={dateTo} min={dateFrom || undefined} onChange={e => setDateTo(e.target.value)} /></label>{(dateFrom || dateTo) && <button type="button" className={button} onClick={() => { setDateFrom(''); setDateTo(''); }}>Clear dates</button>}{party && <p>Current balance: Rs {money(balance)}</p>}</div>}
+    {mode === 'statements' && <div className="flex flex-wrap gap-3 items-end"><label>Party type<select className={field} value={partyType} onChange={e => { setPartyType(e.target.value); setParty(''); setBalance(0); }}><option value="customer">Medical store</option><option value="company">Company</option></select></label><label>Party<select className={field} value={party} onChange={e => setParty(e.target.value)}><option value="">Select party</option>{parties.map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label>{party && <p>Current balance: Rs {money(balance)}</p>}</div>}
     <input aria-label="Search records" placeholder={mode === 'sales' ? 'Search bill number, store, or medicine' : 'Search records'} maxLength={mode === 'sales' ? 120 : undefined} className={field} value={search} onChange={e => setSearch(e.target.value)} />
     {loading ? <p role="status">Loading…</p> : mode === 'inventory' ? <Table headers={['Medicine', 'Batch', 'Expiry', 'Boxes', 'Cost / box', 'Trade price', 'Rack', 'Status']} rows={filtered.map(r => [r.medicine?.brandName, r.batchNumber, date(r.expiryDate), r.totalBoxesAvailable, money(r.costPriceBox), money(r.tpPriceBox), r.warehouseRack, r.isDamaged ? 'Quarantined' : r.expiryStatus.replaceAll('_', ' ')])} /> : mode === 'statements' ? <Table headers={['Date', 'Reference', 'Description', 'Debit', 'Credit', 'Balance']} rows={filtered.map(r => [date(r.date), r.referenceNo, r.description, money(r.debit), money(r.credit), money(r.balanceAfter)])} /> : <Table headers={['Bill', 'Date', 'Party', 'Net', 'Paid', 'Due', 'Details']} rows={filtered.map(r => [r.invoiceNumber || r.billNumber, date(r.invoiceDate || r.billDate), r.customer?.storeName || r.company?.name, money(r.netAmount), money(r.paidAmount), r.cancelledAt ? 'Cancelled' : money(r.creditAmount ?? (r.netAmount - r.paidAmount)), <button className="text-[var(--primary)]" disabled={Boolean(opening)} onClick={() => openInvoice(r)}>{opening === r._id ? "Opening…" : mode === "sales" ? "Open invoice" : "View purchase"}</button>])} />}
-    {mode === 'sales' && (page > 1 || hasMore) && <div className="flex flex-wrap items-center justify-end gap-2">
+    {register && (page > 1 || hasMore) && <div className="flex flex-wrap items-center justify-end gap-2">
       <button className={button} disabled={loading || page === 1} onClick={() => setPage(current => current - 1)}>Previous</button>
       <span className="px-2 text-sm">Page {page}</span>
       <button className={button} disabled={loading || !hasMore} onClick={() => setPage(current => current + 1)}>Next</button>
@@ -133,6 +130,6 @@ export default function Operations({ mode, companies, customers, medicines, onSa
         await load();
         onSaved();
       } : undefined} />}
-    {invoice && !invoice.invoiceNumber && <div className="fixed inset-0 z-50 bg-black/50 overflow-auto p-5"><article id="operation-invoice" className="max-w-4xl mx-auto bg-white text-[var(--text-primary)] p-8 rounded-xl"><div className="flex justify-between mb-5 print:hidden"><button onClick={() => window.print()}>Print / save PDF</button><button onClick={() => setInvoice(null)}>Close</button></div><h2 className="text-2xl font-bold">{invoice.invoiceNumber ? 'Wholesale sales invoice' : 'Purchase receipt'}</h2><p>{invoice.invoiceNumber || invoice.billNumber} · {date(invoice.invoiceDate || invoice.billDate)}</p><p className="my-3">{invoice.customer?.storeName || invoice.company?.name} · {invoice.customer?.address || invoice.company?.address}</p><Table headers={['Medicine', 'Batch', 'Expiry', 'Boxes', 'Free', 'Rate', 'Discount', 'Amount']} rows={invoice.items.map(l => [l.medicine?.brandName, l.batchNumber, date(l.expiryDate), l.quantityBoxes ?? l.totalBoxes, l.bonusBoxes, money(l.tpPriceBox && invoice.invoiceNumber ? l.tpPriceBox : l.costPriceBox), `${l.discountPercent ?? l.tradeDiscountPercent}%`, money(l.lineTotal)])} /><p className="mt-5 font-bold">Total Rs {money(invoice.netAmount)} · Paid Rs {money(invoice.paidAmount)} · Due Rs {money(invoice.netAmount - invoice.paidAmount)}</p><p>{invoice.notes}</p></article></div>}
+    {invoice && !invoice.invoiceNumber && <div role="dialog" aria-modal="true" onKeyDown={e=>{if(e.key==='Escape')setInvoice(null)}} className="fixed inset-0 z-50 bg-black/50 overflow-auto p-5"><article id="operation-invoice" className="max-w-4xl mx-auto bg-white text-[var(--text-primary)] p-8 rounded-xl"><div className="flex justify-between mb-5 print:hidden"><button autoFocus onClick={() => window.print()}>Print / save PDF</button><button onClick={() => setInvoice(null)}>Close</button></div><h2 className="text-2xl font-bold">{invoice.invoiceNumber ? 'Wholesale sales invoice' : 'Purchase receipt'}</h2><p>{invoice.invoiceNumber || invoice.billNumber} · {date(invoice.invoiceDate || invoice.billDate)}</p><p className="my-3">{invoice.customer?.storeName || invoice.company?.name} · {invoice.customer?.address || invoice.company?.address}</p><Table headers={['Medicine', 'Batch', 'Expiry', 'Boxes', 'Free', 'Rate', 'Discount', 'Amount']} rows={invoice.items.map(l => [l.medicine?.brandName, l.batchNumber, date(l.expiryDate), l.quantityBoxes ?? l.totalBoxes, l.bonusBoxes, money(l.tpPriceBox && invoice.invoiceNumber ? l.tpPriceBox : l.costPriceBox), `${l.discountPercent ?? l.tradeDiscountPercent}%`, money(l.lineTotal)])} /><p className="mt-5 font-bold">Total Rs {money(invoice.netAmount)} · Paid Rs {money(invoice.paidAmount)} · Due Rs {money(invoice.netAmount - invoice.paidAmount)}</p><p>{invoice.notes}</p></article></div>}
   </section>;
 }
