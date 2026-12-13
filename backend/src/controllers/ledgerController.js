@@ -1,3 +1,4 @@
+import {exportChunk} from '../utils/reportRange.js';
 import { toDateFilter, registerPage, textFilter } from '../utils/reportRange.js';
 import { recordAudit } from '../services/auditService.js';
 import LedgerEntry from '../models/LedgerEntry.js';
@@ -30,13 +31,18 @@ export const getCustomerLedger = async (req, res, next) => {
         query.$or=[{description:rx},{referenceNo:rx}];
       }
       const cursor=LedgerEntry.find(query).sort({date:1,createdAt:1,_id:1}).lean();
+      if(req.query.exportAfter) return res.json(await exportChunk(cursor.select('date createdAt referenceNo description debit credit balanceAfter'),req.query.exportAfter,{date:1,createdAt:1,_id:1}));
       if(req.query.page){
         const {skip,limit}=registerPage(req.query.page);
         cursor.skip(skip).limit(limit);
       }
-      const rows=await cursor;
+      const [rows, totals]=await Promise.all([cursor,req.query.summary==='1'
+        ? LedgerEntry.aggregate([{$match:{...query,customer:customer._id}},
+            {$group:{_id:null,count:{$sum:1},debit:{$sum:'$debit'},credit:{$sum:'$credit'}}}])
+        : []]);
       return res.json({success:true,hasMore:!!req.query.page && rows.length>50,
-        data:{currentBalance:customer.currentBalance,entries:req.query.page?rows.slice(0,50):rows}});
+        data:{currentBalance:customer.currentBalance,entries:req.query.page?rows.slice(0,50):rows,
+          summary:req.query.summary==='1'?(totals[0]||{count:0,debit:0,credit:0}):undefined}});
     }
     const entries = await LedgerEntry.find(query)
       .populate('recordedBy', 'name')
@@ -72,13 +78,18 @@ export const getCompanyLedger = async (req, res, next) => {
         query.$or=[{description:rx},{referenceNo:rx}];
       }
       const cursor=LedgerEntry.find(query).sort({date:1,createdAt:1,_id:1}).lean();
+      if(req.query.exportAfter) return res.json(await exportChunk(cursor.select('date createdAt referenceNo description debit credit balanceAfter'),req.query.exportAfter,{date:1,createdAt:1,_id:1}));
       if(req.query.page){
         const {skip,limit}=registerPage(req.query.page);
         cursor.skip(skip).limit(limit);
       }
-      const rows=await cursor;
+      const [rows, totals]=await Promise.all([cursor,req.query.summary==='1'
+        ? LedgerEntry.aggregate([{$match:{...query,company:company._id}},
+            {$group:{_id:null,count:{$sum:1},debit:{$sum:'$debit'},credit:{$sum:'$credit'}}}])
+        : []]);
       return res.json({success:true,hasMore:!!req.query.page && rows.length>50,
-        data:{currentBalance:company.currentBalance,entries:req.query.page?rows.slice(0,50):rows}});
+        data:{currentBalance:company.currentBalance,entries:req.query.page?rows.slice(0,50):rows,
+          summary:req.query.summary==='1'?(totals[0]||{count:0,debit:0,credit:0}):undefined}});
     }
     const entries = await LedgerEntry.find(query)
       .populate('recordedBy', 'name')

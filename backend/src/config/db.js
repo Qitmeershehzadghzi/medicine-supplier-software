@@ -11,6 +11,10 @@ export async function connectDB() {
     mongoose.set('strictQuery', true);
     pendingConnection = mongoose.connect(process.env.MONGO_URI || DEFAULT_MONGO_URI, {
       serverSelectionTimeoutMS: 8000,
+      maxPoolSize: Math.max(1, Math.min(100, parseInt(process.env.MONGO_POOL_SIZE, 10) || (process.env.VERCEL ? 10 : 30))),
+      minPoolSize: 0,
+      maxIdleTimeMS: 60000,
+      waitQueueTimeoutMS: 8000,
       autoIndex: process.env.NODE_ENV !== 'production' && !process.env.VERCEL
     }).finally(() => {
       pendingConnection = undefined;

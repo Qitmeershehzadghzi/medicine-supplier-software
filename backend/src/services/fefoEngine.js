@@ -23,7 +23,7 @@ const isValidSaleableBatch = (batch) => {
  * @param {string|null} manualBatchId - when the biller overrides FEFO with one batch
  * @param {object|null} session - optional mongoose session (transactions)
  */
-export const allocateBatchesFEFO = async (medicineId, requestedBoxes, manualBatchId = null, session = null) => {
+export const allocateBatchesFEFO = async (medicineId, requestedBoxes, manualBatchId = null, session = null, pool = null) => {
   if (!Number.isSafeInteger(requestedBoxes) || requestedBoxes <= 0) throw Object.assign(new Error('Requested boxes must be a positive whole number'), { statusCode: 400 });
   if (manualBatchId) {
     // If biller explicitly selected a specific batch
@@ -48,7 +48,7 @@ export const allocateBatchesFEFO = async (medicineId, requestedBoxes, manualBatc
   }
 
   // Auto FEFO Allocation - ONLY sellable batches (never expired or damaged/quarantined)
-  const availableBatches = await withSession(
+  const availableBatches = pool ? pool.filter(b=>b.totalBoxesAvailable>0 && b.expiryDate>new Date()) : await withSession(
     BatchStock.find({
       medicine: medicineId,
       totalBoxesAvailable: { $gt: 0 },
@@ -80,6 +80,7 @@ export const allocateBatchesFEFO = async (medicineId, requestedBoxes, manualBatc
       allocatedBoxes: takeBoxes
     });
 
+    if(pool) batch.totalBoxesAvailable -= takeBoxes;
     boxesNeeded -= takeBoxes;
   }
 

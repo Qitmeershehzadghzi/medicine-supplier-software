@@ -103,6 +103,8 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
   const [newStoreRoute, setNewStoreRoute] = useState('Saddar');
   const [newStoreLimit, setNewStoreLimit] = useState('100000');
 
+  const storeLookup=useRef(null);
+  useEffect(()=>()=>storeLookup.current?.abort(),[]);
   const storeInputRef = useRef(null);
   const medSearchRef = useRef(null);
   const qtyInputRef = useRef(null);
@@ -164,7 +166,9 @@ export default function FastBillingTerminal({ onBack, onSaved, canAddStore = fal
     if (focusMed) setTimeout(() => medSearchRef.current?.focus(), 40);
 
     try {
-      const res = await api.get(`/customers/${id}`, { params: { view: 'billing' } });
+      storeLookup.current?.abort();
+      storeLookup.current=new AbortController();
+      const res = await api.get(`/customers/${id}`, { signal:storeLookup.current.signal, params: { view: 'billing' } });
       if (res.data?.success) setSelectedCustomer(current => current?._id === id ? res.data.data : current);
     } catch {
       // keep fallback

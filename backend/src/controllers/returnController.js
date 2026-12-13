@@ -1,4 +1,5 @@
-import { toDateFilter } from '../utils/reportRange.js';
+import {exportChunk} from '../utils/reportRange.js';
+import { registerPage, toDateFilter } from '../utils/reportRange.js';
 import { recordAudit } from '../services/auditService.js';
 import PurchaseBill from '../models/PurchaseBill.js';
 import SalesBill from '../models/SalesBill.js';
@@ -45,6 +46,16 @@ export const getReturnClaims = async (req, res, next) => {
 
     const {startDate,endDate}=req.query;
     if(startDate||endDate) query.claimDate=toDateFilter(startDate,endDate);
+    if(req.query.exportAfter)return res.json(await exportChunk(ReturnClaim.find(query)
+      .select('claimNumber claimDate creditDebitNoteNo customer company returnType totalAmount status')
+      .populate('customer','storeName').populate('company','name'),req.query.exportAfter,{claimDate:-1,_id:-1}));
+    if(req.query.page){
+      const {skip,limit}=registerPage(req.query.page);
+      const rows=await ReturnClaim.find(query).sort({claimDate:-1,_id:-1}).skip(skip).limit(limit)
+        .select('claimDate claimNumber creditDebitNoteNo customer company returnType totalAmount status')
+        .populate('customer','storeName').populate('company','name').lean();
+      return res.json({success:true,data:rows.slice(0,50),hasMore:rows.length>50});
+    }
     const returns = await ReturnClaim.find(query)
       .populate('customer', 'storeName ownerName phone routeArea')
       .populate('company', 'name code phone')

@@ -1,3 +1,4 @@
+import { performanceIndexes } from '../utils/performanceIndexes.js';
 import mongoose from 'mongoose';
 
 const expenseSchema = new mongoose.Schema({
@@ -42,4 +43,5 @@ const expenseSchema = new mongoose.Schema({
   timestamps: true
 });
 
+performanceIndexes(expenseSchema, 'Expense');
 export default mongoose.model('Expense', expenseSchema);

@@ -1,0 +1,4 @@
+code=200 dns=0.000168 tcp=0.000535 tls=5.939706 first_byte=10.959611 total=10.959867
+code=200 dns=0.000036 tcp=0.000220 tls=5.737137 first_byte=6.112183 total=6.112297
+code=200 dns=0.000034 tcp=0.000433 tls=5.754942 first_byte=6.135434 total=6.135561
+code=200 dns=0.000037 tcp=0.000496 tls=5.536888 first_byte=5.874597 total=5.874705

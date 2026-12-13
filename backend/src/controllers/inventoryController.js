@@ -1,3 +1,5 @@
+import {exportChunk} from '../utils/reportRange.js';
+import {registerPage, textFilter, toDateFilter} from '../utils/reportRange.js';
 import { recordAudit } from '../services/auditService.js';
 import StockAdjustment from '../models/StockAdjustment.js';
 import { withTransaction } from '../utils/withTransaction.js';
@@ -51,16 +53,37 @@ export const getInventoryBatches = async (req, res, next) => {
 
     if (medicineId) query.medicine = medicineId;
     if (rack) query.warehouseRack = rack;
-
-    let batches = await BatchStock.find(query)
-      .populate({
-        path: 'medicine',
-        populate: { path: 'company', select: 'name code' }
-      })
-      .populate('supplierCompany', 'name code')
-      .sort({ expiryDate: 1 });
+    if (req.query.supplier) query.supplierCompany=req.query.supplier;
 
     const now = new Date();
+    const month = new Date(+now+30*86400000), quarter = new Date(+now+90*86400000);
+    const {startDate,endDate,page,exportAfter}=req.query;
+    const window = toDateFilter(startDate,endDate);
+    if(startDate||endDate) query.expiryDate=window;
+    const base={...query};
+    if(search){
+      const rx=textFilter(search);
+      const meds=await Medicine.find({$or:[{brandName:rx},{genericFormula:rx},{strength:rx}]}).distinct('_id');
+      query.$or=[{batchNumber:rx},{medicine:{$in:meds}}];
+      if(page||exportAfter) query.$or.push({warehouseRack:rx});
+    }
+    const ranges={expired:{$lte:now},near_30_days:{$gt:now,$lte:month},near_90_days:{$gt:month,$lte:quarter},valid:{$gt:quarter}};
+    if(status==='damaged') query.isDamaged=true;
+    else if(status && status!=='all'){
+      if(!Object.hasOwn(ranges,status)) return res.status(400).json({message:'Invalid batch status'});
+      query.$and=[{expiryDate:ranges[status]}];
+      if(page||exportAfter)query.isDamaged={$ne:true};
+    }
+    const cursor=BatchStock.find(query).sort({expiryDate:1,_id:1}).lean();
+    if(exportAfter) return res.json(await exportChunk(cursor.select('batchNumber expiryDate totalBoxesAvailable costPriceBox tpPriceBox warehouseRack'),exportAfter,{expiryDate:1,_id:1}));
+    if(page){
+      const {skip,limit}=registerPage(page);
+      cursor.skip(skip).limit(limit).populate('medicine','brandName strength');
+    }else cursor.populate({path:'medicine',populate:{path:'company',select:'name code'}}).populate('supplierCompany','name code');
+    const [batches,expired,near]=await Promise.all([cursor,
+      page && BatchStock.countDocuments({...base,$and:[{expiryDate:ranges.expired}]}),
+      page && BatchStock.countDocuments({...base,$and:[{expiryDate:ranges.near_30_days}]})
+    ]);
     const enriched = batches.map(b => {
       const diffDays = Math.ceil((new Date(b.expiryDate) - now) / (1000 * 60 * 60 * 24));
       let expiryStatus = 'valid';
@@ -69,28 +92,14 @@ export const getInventoryBatches = async (req, res, next) => {
       else if (diffDays <= 90) expiryStatus = 'near_90_days';
 
       return {
-        ...b.toObject(),
+        ...b,
         daysToExpiry: diffDays,
         expiryStatus
       };
     });
 
-    // Filter by search or status if requested
-    let result = enriched;
-    if (search) {
-      const s = search.toLowerCase();
-      result = result.filter(b => 
-        b.medicine?.brandName?.toLowerCase().includes(s) ||
-        b.medicine?.genericFormula?.toLowerCase().includes(s) ||
-        b.batchNumber.toLowerCase().includes(s)
-      );
-    }
-
-    if (status) {
-      result = result.filter(b => b.expiryStatus === status);
-    }
-
-    res.json({ success: true, data: result });
+    res.json({success:true,data:page?enriched.slice(0,50):enriched,
+      ...(page?{hasMore:batches.length>50,summary:{expired,near}}:{})});
   } catch (error) {
     next(error);
   }
@@ -102,9 +111,28 @@ export const getExpiryAlerts = async (req, res, next) => {
     const in30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     const in90Days = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
 
+    if(req.query.exportAfter){
+      const expiryDate=req.query.startDate||req.query.endDate?toDateFilter(req.query.startDate,req.query.endDate):{$lte:in90Days};
+      return res.json(await exportChunk(BatchStock.find({totalBoxesAvailable:{$gt:0},expiryDate})
+        .select('medicine batchNumber expiryDate totalBoxesAvailable').populate('medicine','brandName'),req.query.exportAfter,{expiryDate:1,_id:1}));
+    }
+    if(req.query.page){
+      const {skip,limit}=registerPage(req.query.page);
+      const {startDate,endDate}=req.query;
+      const range=startDate||endDate?toDateFilter(startDate,endDate):{$lte:in90Days};
+      const rows=await BatchStock.find({totalBoxesAvailable:{$gt:0},expiryDate:range})
+        .select('medicine batchNumber expiryDate totalBoxesAvailable').populate('medicine','brandName')
+        .sort({expiryDate:1,_id:1}).skip(skip).limit(limit).lean();
+      const data={expired:[],near30Days:[],near90Days:[],later:[],hasMore:rows.length>50};
+      for(const row of rows.slice(0,50)){
+        const key=row.expiryDate<=now?'expired':row.expiryDate<=in30Days?'near30Days':row.expiryDate<=in90Days?'near90Days':'later';
+        data[key].push(row);
+      }
+      return res.json({success:true,data});
+    }
     const batches = await BatchStock.find({
       totalBoxesAvailable: { $gt: 0 },
-      expiryDate: { $lte: in90Days }
+      expiryDate: { ...toDateFilter(req.query.startDate,req.query.endDate), $lte: in90Days }
     }).populate('medicine supplierCompany').sort({ expiryDate: 1 }).lean();
     const expiredBatches = [];
     const near30DaysBatches = [];

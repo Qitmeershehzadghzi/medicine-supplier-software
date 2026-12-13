@@ -67,7 +67,7 @@ if (Number.isSafeInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', pro
 
 app.use(requestSecurity(production));
 app.use(restrictOrigins(process.env.FRONTEND_ORIGINS, production));
-app.use(cors({ origin: true, allowedHeaders: ['Content-Type', 'Authorization'], exposedHeaders: ['X-Request-Id'] }));
+app.use(cors({ origin: true, allowedHeaders: ['Content-Type', 'Authorization'], exposedHeaders: ['X-Request-Id','Server-Timing','Retry-After'] }));
 app.use('/api', limitRequests({ max: 450, windowMs: 60_000 }));
 app.post('/api/auth/login', limitRequests({ max: 10, windowMs: 60_000 }));
 app.use(express.json({ limit: '2mb', inflate: false }));
@@ -86,7 +86,17 @@ app.post('/api/auth/login', (_req, res, next) => {
 
 app.use(async (req, res, next) => {
   try {
+    const start=performance.now();
     await connectDB();
+    if(process.env.PERF_TIMING==='1'){
+      const ready=performance.now();
+      const send=res.send;
+      res.send=function(body){
+        if(!res.headersSent) res.setHeader('Server-Timing',
+          'pool;dur='+(ready-start).toFixed(1)+', handler;dur='+(performance.now()-ready).toFixed(1));
+        return send.call(this,body);
+      };
+    }
   } catch (err) {
     console.error('[DB] Connection unavailable', req.id, err.name);
     return res.status(503).json({ success: false, message: 'The backend could not connect to MongoDB. Check the configured database connection and try again.' });
@@ -96,7 +106,7 @@ app.use(async (req, res, next) => {
 
 // Non-blocking Redis init
 try {
-  initRedis();
+  if(process.env.REDIS_URL) initRedis();
 } catch (e) {
   // Suppress serverless redis warning
 }
