@@ -1,8 +1,9 @@
+import { createPortal } from 'react-dom';
 import { useDeskKeys } from './useDeskKeys';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, LayoutGrid, Menu, Search, Settings, X } from 'lucide-react';
 
-function Navigation({ desktop = false, groups, homeItem, active, onSelect }) {
+export function Navigation({ desktop = false, groups, homeItem, active, onSelect }) {
   const [query, setQuery] = useState('');
   const activeGroup = groups.find(group => group.items.some(item => item.key === active))?.key;
   const [openGroup, setOpenGroup] = useState(desktop ? null : activeGroup);
@@ -132,7 +133,7 @@ function Navigation({ desktop = false, groups, homeItem, active, onSelect }) {
   );
 }
 
-export default function WorkspaceLayout({ navGroups = [], primaryNav = [], moreNav = [], homeItem, active, onSelect, title, action, children }) {
+export default function WorkspaceLayout({ headerNavigation, navGroups = [], primaryNav = [], moreNav = [], homeItem, active, onSelect, title, action, children }) {
   const menuRef = useRef(null);
   useDeskKeys(menuRef);
   const menuTitle = useId();
@@ -145,10 +146,6 @@ export default function WorkspaceLayout({ navGroups = [], primaryNav = [], moreN
   const current = allItems.find(item => item.key === active);
   const isHome = homeItem?.key === active;
   const pageTitle = title || current?.label || homeItem?.label || 'Workspace';
-  const stockShortcut = allItems.find(item => item.key === 'inventory') || allItems.find(item => item.key === 'purchases');
-  const billingShortcut = allItems.find(item => item.key === 'billing') || allItems.find(item => item.key === 'sales');
-  const quickItems = homeItem ? [homeItem, billingShortcut, stockShortcut].filter(Boolean) : primaryNav.slice(0, 3);
-
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1024px)');
     const closeOnDesktop = () => { if (desktop.matches) menuRef.current?.close(); };
@@ -164,9 +161,18 @@ export default function WorkspaceLayout({ navGroups = [], primaryNav = [], moreN
 
   return (
     <div className="workspace-shell">
-      <aside className="workspace-sidebar">
-        <Navigation desktop groups={groups} homeItem={homeItem} active={active} onSelect={navigate} />
-      </aside>
+      {headerNavigation && createPortal(
+        <>
+          <div className="workspace-topnav no-print">
+            <Navigation desktop groups={groups} homeItem={homeItem} active={active} onSelect={navigate} />
+          </div>
+          <button className="workspace-header-menu no-print" type="button" aria-label="Workspace menu"
+            aria-haspopup="dialog" aria-controls={menuTitle + '-dialog'} onClick={() => menuRef.current?.showModal()}>
+            <Menu size={23} aria-hidden="true" />
+          </button>
+        </>,
+        headerNavigation
+      )}
       <div className="workspace-page">
         {!isHome && (
           <div className="workspace-crumb">
@@ -181,20 +187,7 @@ export default function WorkspaceLayout({ navGroups = [], primaryNav = [], moreN
         <div className="min-w-0 space-y-5">{children}</div>
       </div>
 
-      <nav className="workspace-bottom no-print" aria-label="Quick navigation">
-        {quickItems.map(({ key, label, icon: Icon }) => (
-          <button type="button" key={key} aria-current={active === key ? 'page' : undefined} onClick={() => navigate(key)}>
-            <Icon size={21} aria-hidden="true" />
-            <span>{key === 'inventory' ? 'Stock' : label}</span>
-          </button>
-        ))}
-        <button type="button" aria-haspopup="dialog" onClick={() => menuRef.current?.showModal()}>
-          <Menu size={22} aria-hidden="true" />
-          <span>Menu</span>
-        </button>
-      </nav>
-
-      <dialog className="workspace-drawer" ref={menuRef} aria-labelledby={menuTitle}
+      <dialog id={menuTitle + '-dialog'} className="workspace-drawer" ref={menuRef} aria-labelledby={menuTitle}
         onClick={event => { if (event.target === event.currentTarget) menuRef.current.close(); }}>
         <div className="workspace-drawer-panel">
           <div className="workspace-drawer-heading">

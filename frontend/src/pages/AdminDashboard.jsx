@@ -4,8 +4,8 @@ import Period, { pakistanDate } from '../components/Period';
 import HomeView from './HomeView';
 import WorkspaceLayout from '../components/WorkspaceLayout';
 import {
-  LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList,
-  Wallet, Search, Database, PencilLine, UserPlus
+  LayoutDashboard, RotateCcw, Store, BookOpen,
+  Wallet, Search, PencilLine, UserPlus
 } from 'lucide-react';
 const AuditLog = lazy(()=>import('../components/AuditLog'));
 const StaffAccounts = lazy(()=>import('../components/StaffAccounts'));
@@ -28,7 +28,6 @@ import {
   ShoppingBag,
   Receipt,
   FileText,
-  Boxes,
   CheckCircle2,
   Phone,
   BarChart3,
@@ -50,6 +49,7 @@ const StockOverview = lazy(() => import('../components/StockOverview'));
 const homeNav = { key: 'overview', label: 'Home', icon: LayoutDashboard };
 const screenData = {
   overview: ['summary'], purchases: ['companies', 'medicines'], sales: ['customers'],
+  sales_report: ['customers'], purchase_report: ['companies'],
   batchInventory: ['medicines'], statements: ['companies', 'customers'], returns: ['companies', 'customers'],
   master_medicine: ['companies'], master_company: ['companies'], master_store: ['customers'],
   aging: ['aging'], fast_slow: ['movement'], expenses: ['expenses'], payments: ['customers'], supplier_payment: ['companies']
@@ -76,16 +76,16 @@ const navGroups = [
       { key: 'payments', label: 'Receipt Voucher', shortcut: 'F4', icon: Wallet },
       { key: 'supplier_payment', label: 'Payment Voucher', icon: CreditCard },
       { key: 'expenses', label: 'Expense Voucher', icon: DollarSign },
-      { key: 'sales', label: 'Sales Register', icon: FileText },
+      { key: 'warehouse', label: 'Warehouse', icon: Warehouse },
+      { key: 'delivery', label: 'Delivery Sheets', icon: Truck },
     ],
   },
   {
-    key: 'masters',
-    label: 'Parties & Masters',
-    icon: Building2,
+    key: 'correction',
+    label: 'Correction',
+    icon: PencilLine,
     items: [
       { key: 'sales', label: 'Correct / Cancel Invoice', icon: FileText },
-      { key: 'purchases', label: 'Correct Purchase Bill', icon: ShoppingBag },
       { key: 'returns', label: 'Returns & Claims', icon: RotateCcw },
     ],
   },
@@ -94,40 +94,22 @@ const navGroups = [
     label: 'Reports',
     icon: BarChart3,
     items: [
-      { key: 'statements', label: 'Party Statements', icon: BookOpen },
+      { key: 'sales_report', label: 'Sales Report', icon: FileText },
+      { key: 'purchase_report', label: 'Purchase Report', icon: ShoppingBag },
+      { key: 'statements', label: 'Party System', icon: BookOpen },
       { key: 'aging', label: 'Credit Aging', icon: CreditCard },
       { key: 'profit', label: 'Profit Reports', icon: TrendingUp },
       { key: 'monthly_activity', label: 'Monthly Money Report', icon: FileText },
       { key: 'fast_slow', label: 'Stock Movement', icon: BarChart3 },
-    ],
-  },
-  {
-    key: 'stock',
-    label: 'Stock & Dispatch',
-    icon: Boxes,
-    items: [
       { key: 'inventory', label: 'Company Stock', shortcut: 'F5', icon: Search },
       { key: 'expiry', label: 'Expiry & Alerts', icon: Clock },
-      { key: 'warehouse', label: 'Warehouse', icon: Warehouse },
-      { key: 'delivery', label: 'Delivery Sheets', icon: Truck },
-    ],
-  },
-  {
-    key: 'system',
-    label: 'System',
-    icon: Settings,
-    items: [
-      { key: 'users', label: 'Staff Accounts', icon: Users },
-      { key: 'import', label: 'Import Data', icon: Upload },
-      { key: 'backups', label: 'Backups', icon: Database },
-      { key: 'audit', label: 'Audit Log', icon: ClipboardList },
-      { key: 'settings', label: 'Business Settings', icon: Settings },
     ],
   },
 ];
 
-export default function AdminDashboard({ onShowTour, activeTab, query }) {
+export default function AdminDashboard({ headerNavigation, onShowTour, activeTab, query }) {
   const storeId = query.get('store') || '';
+  const reportMode = { sales_report: 'sales', purchase_report: 'purchases' }[activeTab];
   const paymentOpen = activeTab === 'payments' || activeTab === 'supplier_payment';
   const paymentParty = activeTab === 'supplier_payment' ? 'company' : 'customer';
   const [summary, setSummary] = useState(null);
@@ -354,6 +336,7 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
 
   return (
     <WorkspaceLayout
+      headerNavigation={headerNavigation}
       navGroups={navGroups}
       homeItem={homeNav}
       active={activeTab}
@@ -362,8 +345,8 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
     >
       <Suspense fallback={<p role="status" className="p-4 text-[var(--text-secondary)]">Loading screen…</p>}>
       {activeTab === 'inventory' && query.get('view') !== 'batches' && <StockOverview />}
-      {(['purchases', 'sales', 'statements'].includes(activeTab) || (activeTab === 'inventory' && query.get('view') === 'batches')) &&
-        <Operations key={activeTab} mode={activeTab} companies={companies} customers={customers} medicines={medicines}
+      {(reportMode || ['purchases', 'sales', 'statements'].includes(activeTab) || (activeTab === 'inventory' && query.get('view') === 'batches')) &&
+        <Operations key={activeTab} mode={reportMode || activeTab} reportOnly={Boolean(reportMode)} companies={companies} customers={customers} medicines={medicines}
           initialStore={storeId} initialMedicineId={query.get('medicine') || ''} catalogLoading={loading} onSaved={fetchDashboardData}
           canCancel={activeTab === 'sales'} canManageCatalog />}
       {activeTab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} canAddStore onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}

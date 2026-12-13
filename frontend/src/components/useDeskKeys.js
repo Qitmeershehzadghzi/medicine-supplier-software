@@ -22,7 +22,7 @@ export function useDeskKeys(menuRef) {
       if(e.altKey) {
         if(e.code==='KeyM'){
           e.preventDefault();
-          const desktop=document.querySelector('.workspace-sidebar .workspace-search input');
+          const desktop=document.querySelector('.workspace-topnav .workspace-search input');
           if(desktop?.getClientRects().length) focus(desktop);
           else { if(!menuRef.current.open)menuRef.current.showModal();focus(menuRef.current.querySelector('input')); }
         }

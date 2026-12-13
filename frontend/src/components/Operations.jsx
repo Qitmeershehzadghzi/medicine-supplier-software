@@ -37,7 +37,7 @@ function Table({headers,rows}) {
     {!rows.length&&<p className="p-6 text-[var(--text-secondary)]">No records found.</p>}
   </div>;
 }
-export default function Operations({ mode, companies, customers, medicines, onSaved, readOnly = false, canCancel = false,
+export default function Operations({ mode, companies, customers, medicines, onSaved, readOnly = false, reportOnly = false, canCancel = false,
   canManageCatalog = false, initialMedicineId = '', catalogLoading = false, initialStore = '' }) {
   const [records, setRecords] = useState([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false), [search, setSearch] = useState('');
@@ -97,20 +97,23 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     finally { setOpening(''); }
   }
   const filtered = records;
+  const title = reportOnly ? (mode === 'sales' ? 'Sales report' : 'Purchase report')
+    : { inventory: 'Batch stock & expiry', purchases: 'Receive stock',
+      sales: canCancel ? 'Correct or cancel sales invoices' : 'Wholesale sales & invoices', statements: 'Party System' }[mode];
   const lowStock = React.useMemo(()=>mode==='inventory'?medicines.filter(m => Number(m.totalStockBoxes || 0) <= Number(m.reorderLevelBoxes || 0)):[],[mode,medicines]);
   return <section className="min-w-0 space-y-5 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)] p-4 sm:p-5">
-    <div className="flex flex-wrap gap-3 items-center justify-between"><h2 className="text-xl font-bold">{{ inventory: 'Batch stock & expiry', purchases: 'Receive stock', sales: 'Wholesale sales & invoices', statements: 'Party statements' }[mode]}</h2><div className="flex gap-2"><button className={button} onClick={() => load()} disabled={loading}>Refresh</button><ExportCsv className={button} disabled={loading || search.trim()!==registerSearch || (mode==='statements'&&!party)} mode={mode} path={path} params={params} fields={keys}/></div></div>
+    <div className="flex flex-wrap gap-3 items-center justify-between"><h2 className="text-xl font-bold">{title}</h2><div className="flex gap-2"><button className={button} onClick={() => load()} disabled={loading}>Refresh</button><ExportCsv className={button} disabled={loading || search.trim()!==registerSearch || (mode==='statements'&&!party)} mode={mode} path={path} params={params} fields={keys}/></div></div>
     {error && <p role="alert" className="p-3 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)]">{error}</p>}
     {notice && <p role="status" className="p-3 rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">{notice}</p>}
     {mode === 'inventory' && <div className="space-y-4"><div className="grid sm:grid-cols-3 gap-3">{[['Expired batches', counts.expired??0], ['Expires within 30 days', counts.near??0], ['Medicines to reorder', lowStock.length]].map(([label, count]) => <div key={label} className="rounded-xl bg-[var(--bg-subtle)] p-4"><p className="text-[var(--text-secondary)]">{label}</p><strong className="text-2xl">{count}</strong></div>)}</div><label>Batch status<select className={field} value={stockStatus} onChange={e => {setPage(1);setStockStatus(e.target.value)}}>{[['all', 'All batches'], ['expired', 'Expired'], ['near_30_days', 'Expiry within 30 days'], ['near_90_days', 'Expiry in 31–90 days'], ['valid', 'Valid beyond 90 days'], ['damaged', 'Quarantined']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><details><summary className="cursor-pointer text-[var(--warning-text)]">Reorder list ({lowStock.length})</summary><Table headers={['Medicine', 'Company', 'Sellable boxes', 'Reorder level', 'Shortfall']} rows={lowStock.map(m => [m.brandName, m.company?.name, m.totalStockBoxes || 0, m.reorderLevelBoxes, Math.max(0, m.reorderLevelBoxes - (m.totalStockBoxes || 0))])} /></details></div>}
-    {mode === 'purchases' && (initialMedicineId && !initialMedicine
+    {mode === 'purchases' && !reportOnly && (initialMedicineId && !initialMedicine
       ? (catalogLoading ? <p role="status">Loading medicine…</p> : <div className="space-y-2">
         <p role="alert">This medicine is unavailable for restocking. Check the medicine or supplier in Company Stock.</p>
         <a className="stock-batch-link" onClick={followWorkspaceLink} href={workspacePaths.inventory}>Company stock</a>
       </div>)
       : <ReceiveStockForm key={initialMedicine?._id || 'delivery'} companies={companies} medicines={medicines} initialMedicine={initialMedicine}
         canManageCatalog={canManageCatalog} onSaved={() => { load(); onSaved?.(); }} />)}
-    {mode === 'purchases' && <h3 className="text-base font-bold">Recent purchases</h3>}
+    {mode === 'purchases' && !reportOnly && <h3 className="text-base font-bold">Recent purchases</h3>}
     {mode === 'inventory' && <div className="flex flex-wrap gap-2">
       <a className="stock-batch-link" onClick={followWorkspaceLink} href={workspacePaths.inventory}>Company stock</a>
       <a className={button + ' inline-flex items-center'} onClick={followWorkspaceLink} href={workspacePaths.purchases}>Receive stock</a>
@@ -121,18 +124,19 @@ export default function Operations({ mode, companies, customers, medicines, onSa
           <option value="">All stores</option>{customers.map(store => <option value={store._id} key={store._id}>{store.storeName}</option>)}
         </select>
       </label>
-      <a className={button + ' inline-flex items-center'} onClick={followWorkspaceLink} href={workspacePaths.billing + (party ? '?store=' + encodeURIComponent(party) : '')}>New invoice</a>
+      {!reportOnly && !canCancel && <a className={button + ' inline-flex items-center'} onClick={followWorkspaceLink} href={workspacePaths.billing + (party ? '?store=' + encodeURIComponent(party) : '')}>New invoice</a>}
     </div>}
     {mode === 'statements' && <div className="flex flex-wrap gap-3 items-end"><label>Party type<select className={field} value={partyType} onChange={e => { setPartyType(e.target.value); changeParty(''); setBalance(0); }}><option value="customer">Medical store</option><option value="company">Company</option></select></label><label>Party<select className={field} value={party} onChange={e => changeParty(e.target.value)}><option value="">Select party</option>{parties.map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label>{party && <p>Current balance (all dates): Rs {money(balance)}</p>}</div>}
     {mode==='purchases' && <label>Supplier<select className={field} value={party} onChange={e=>changeParty(e.target.value)}>
       <option value="">All suppliers</option>{companies.map(c=><option key={c._id} value={c._id}>{c.name}</option>)}
     </select></label>}
     {!register && <h3>Batch expiry dates</h3>}
+    <Period value={range} label={mode === 'statements' ? 'Party statement date range' : undefined}
+      onApply={dates=>{setRange(dates);setPage(1);setTotals(null);}} />
     {mode==='statements' && party && !loading && !error && counts.count!=null && <p>Matching entries {counts.count} · Debit Rs {money(counts.debit)} · Credit Rs {money(counts.credit)}</p>}
-    <Period value={range} onApply={dates=>{setRange(dates);setPage(1);setTotals(null);}} />
     {totals && <section aria-label="Period totals" className="space-y-2">
-      <h3 className="font-bold">{mode==='sales'?'Purchases by medical store':'Supplier purchases'} · {party?parties.find(p=>p._id===party)?.storeName || companies.find(p=>p._id===party)?.name:'All parties'}</h3>
-      <div className="period-cards">{[['Bills',totals.count],['Invoiced',totals.billed],['Returns',totals.returned],['Net purchases',totals.net]].map(([label,n])=>
+      <h3 className="font-bold">{mode==='sales'?'Sales by medical store':'Supplier purchases'} · {party?parties.find(p=>p._id===party)?.storeName || companies.find(p=>p._id===party)?.name:'All parties'}</h3>
+      <div className="period-cards">{[['Bills',totals.count],['Invoiced',totals.billed],['Returns',totals.returned],[mode==='sales'?'Net sales':'Net purchases',totals.net]].map(([label,n])=>
         <div key={label}>{label}<strong>{label==='Bills'?n:'Rs '+money(n)}</strong></div>)}</div>
       <small>Totals include all pages for this period. Cancelled bills are excluded. Search filters the rows only.</small>
     </section>}

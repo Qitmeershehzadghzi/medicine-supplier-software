@@ -10,7 +10,7 @@ function week(){
 }
 export const thisMonth = () => ({startDate:todayPK().slice(0,8)+'01',endDate:todayPK()});
 
-export default function Period({value, onApply, allowAll=true}) {
+export default function Period({value, onApply, allowAll=true, label="Report dates"}) {
   const [from,setFrom] = useState(value.startDate || '');
   const [to,setTo] = useState(value.endDate || '');
   function apply(range) {
@@ -18,7 +18,7 @@ export default function Period({value, onApply, allowAll=true}) {
     setTo(range.endDate || '');
     onApply(range);
   }
-  return <form className="period" aria-label="Report dates" onSubmit={e=>{
+  return <form className="period" aria-label={label} onSubmit={e=>{
     e.preventDefault();
     apply({startDate:from || undefined,endDate:to || undefined});
   }}>

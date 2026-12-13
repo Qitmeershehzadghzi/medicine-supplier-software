@@ -72,7 +72,7 @@ function Payments({ customers, companies, onSaved }) {
   </form>;
 }
 
-export default function StaffWorkspace({ role, tab, query }) {
+export default function StaffWorkspace({ headerNavigation, role, tab, query }) {
   const salesman = role === 'salesman';
   const storeId = query.get('store') || '';
   const [catalog, setCatalog] = useState({ customers: [], companies: [], medicines: [] });
@@ -108,7 +108,7 @@ export default function StaffWorkspace({ role, tab, query }) {
         { key: 'payments', label: 'Receive Payment', shortcut: 'F4', icon: CreditCard },
       ];
   const select = key => navigateWorkspace(workspacePaths[key]);
-  return <WorkspaceLayout primaryNav={sections} active={tab} onSelect={select} homeItem={home}>
+  return <WorkspaceLayout headerNavigation={headerNavigation} primaryNav={sections} active={tab} onSelect={select} homeItem={home}>
     {error && <p role="alert">{error}</p>}
     {tab === 'overview' && <section className="space-y-4">
       <h1 className="text-3xl font-extrabold tracking-tight">Your workspace</h1>
