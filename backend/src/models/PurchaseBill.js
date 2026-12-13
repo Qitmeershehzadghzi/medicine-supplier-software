@@ -108,4 +108,6 @@ const purchaseBillSchema = new mongoose.Schema({
   timestamps: true
 });
 
+purchaseBillSchema.index({ company:1, billDate:-1, _id:-1 });
+purchaseBillSchema.index({billDate:-1,_id:-1});
 export default mongoose.model('PurchaseBill', purchaseBillSchema);

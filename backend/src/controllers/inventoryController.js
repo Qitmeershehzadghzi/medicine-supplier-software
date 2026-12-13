@@ -9,7 +9,7 @@ export const getInventorySummary = async (_req, res, next) => {
   try {
     const now = new Date();
     const [medicines, balances] = await Promise.all([
-      Medicine.find().select('brandName genericFormula strength company pricing isActive')
+      Medicine.find().select('brandName genericFormula strength company pricing isActive reorderLevelBoxes storageLocation')
         .populate('company', 'name code isActive').sort({ brandName: 1, strength: 1 }).lean(),
       BatchStock.aggregate([
         { $match: { totalBoxesAvailable: { $gt: 0 } } },

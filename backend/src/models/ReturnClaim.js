@@ -84,4 +84,6 @@ const returnClaimSchema = new mongoose.Schema({
   timestamps: true
 });
 
+returnClaimSchema.index({ customer:1, claimDate:1, _id:1 });
+returnClaimSchema.index({ company:1, claimDate:1, _id:1 });
 export default mongoose.model('ReturnClaim', returnClaimSchema);

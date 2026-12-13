@@ -1,3 +1,4 @@
+import { toDateFilter } from '../utils/reportRange.js';
 import { recordAudit } from '../services/auditService.js';
 import PurchaseBill from '../models/PurchaseBill.js';
 import SalesBill from '../models/SalesBill.js';
@@ -42,6 +43,8 @@ export const getReturnClaims = async (req, res, next) => {
     if (companyId) query.company = companyId;
     if (status) query.status = status;
 
+    const {startDate,endDate}=req.query;
+    if(startDate||endDate) query.claimDate=toDateFilter(startDate,endDate);
     const returns = await ReturnClaim.find(query)
       .populate('customer', 'storeName ownerName phone routeArea')
       .populate('company', 'name code phone')

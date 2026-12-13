@@ -1,3 +1,4 @@
+import { toDateFilter, registerPage } from '../utils/reportRange.js';
 import Expense from '../models/Expense.js';
 import LedgerEntry from '../models/LedgerEntry.js';
 import { TRANSACTION_TYPES } from '../config/constants.js';
@@ -6,7 +7,12 @@ const { SALE, PURCHASE, PAYMENT_IN, PAYMENT_OUT, INVOICE_REVISION } = TRANSACTIO
 
 export async function getMonthlyActivity(req, res, next) {
   try {
-    const { month } = req.query;
+    const { month,startDate,endDate } = req.query;
+    if (startDate || endDate) {
+      if(!startDate||!endDate) return res.status(400).json({message:'Both dates are required.'});
+      registerPage(req.query.page);
+      return res.json({success:true,data:await cashPage(toDateFilter(startDate,endDate),Number(req.query.page||1))});
+    }
     if (typeof month !== 'string' || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) {
       return res.status(400).json({ success: false, message: 'Choose a valid month (YYYY-MM).' });
     }
@@ -17,6 +23,10 @@ export async function getMonthlyActivity(req, res, next) {
       $gte: new Date(Date.UTC(year, monthNumber - 1, 1, -5)),
       $lt: new Date(Date.UTC(year, monthNumber, 1, -5))
     };
+    if(req.query.page){
+      registerPage(req.query.page);
+      return res.json({success:true,data:await cashPage(date,Number(req.query.page))});
+    }
     const [ledger, expenses] = await Promise.all([
       LedgerEntry.find({ date }).maxTimeMS(5000)
         .select('date referenceNo transactionType debit credit partyType customer company paymentMethod description invoicePaidChange')
@@ -57,4 +67,39 @@ export async function getMonthlyActivity(req, res, next) {
   } catch (error) {
     next(error);
   }
+}
+
+// Sort and page in MongoDB. Only enrich the 25 visible entries with party names.
+async function cashPage(date, page) {
+  const skip = (page - 1) * 25;
+  const cents = expr => ({ $round: [{ $multiply: [expr,100] },0] });
+  const flow = (types, field, sign) => ({ $cond: [
+    { $eq:['$transactionType',INVOICE_REVISION] },
+    { $max:[0,{ $multiply:[sign,{$ifNull:['$invoicePaidChange',0]}] }] },
+    { $cond:[{ $in:['$transactionType',types] },field,0] }
+  ] });
+  const [result] = await LedgerEntry.aggregate([
+    { $match:{ date } },
+    { $project:{ date:1,reference:'$referenceNo',kind:'$transactionType',description:1,method:'$paymentMethod',
+      customer:1,company:1,debit:1,credit:1,moneyIn:flow([SALE,PAYMENT_IN],'$credit',1),
+      moneyOut:flow([PURCHASE,PAYMENT_OUT],'$debit',-1) } },
+    { $unionWith:{coll:Expense.collection.name,pipeline:[
+      { $match:{date} },
+      { $project:{date:1,kind:{$literal:'expense'},party:'$paidTo',description:'$title',method:'$paymentMode',
+        moneyIn:{$literal:0},moneyOut:'$amount'} }
+    ]} },
+    { $facet:{
+      totals:[{$group:{_id:null,count:{$sum:1},in:{$sum:cents('$moneyIn')},out:{$sum:cents('$moneyOut')}}}],
+      entries:[{$sort:{date:-1,_id:-1}},{$skip:skip},{$limit:25}]
+    } }
+  ]);
+  const totals=result.totals[0] || {count:0,in:0,out:0};
+  await LedgerEntry.populate(result.entries,[
+    {path:'customer',select:'storeName',options:{lean:true}},
+    {path:'company',select:'name',options:{lean:true}}
+  ]);
+  const entries=result.entries.map(({_id,customer,company,...row})=>({
+    ...row,id:_id,party:customer?.storeName||company?.name||row.party||''
+  }));
+  return {entries,count:totals.count,totals:{moneyIn:totals.in/100,moneyOut:totals.out/100,net:(totals.in-totals.out)/100}};
 }

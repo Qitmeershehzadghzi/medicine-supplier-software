@@ -1,3 +1,6 @@
+import mongoose from 'mongoose';
+import { tradeTotals } from '../utils/reportTotals.js';
+import { toDateFilter } from '../utils/reportRange.js';
 import { recordAudit } from '../services/auditService.js';
 import { cancelInvoice } from '../services/invoiceCancellation.js';
 import { reviseInvoice } from '../services/invoiceRevision.js';
@@ -20,20 +23,11 @@ function invoiceResponse(invoice, role) {
   return data;
 }
 
-const toDateFilter = (startDate, endDate) => {
-  const range = {};
-  if (startDate) range.$gte = new Date(startDate);
-  if (endDate) {
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    range.$lte = end;
-  }
-  return range;
-};
-
 export const getSalesBills = async (req, res, next) => {
   try {
     const { customerId, deliveryStatus, startDate, endDate, billerId } = req.query;
+    if (customerId && !mongoose.isObjectIdOrHexString(customerId)) return res.status(400).json({message:'Invalid party.'});
+    const party = customerId ? new mongoose.Types.ObjectId(customerId) : null;
     const query = req.user.workspaceRole === 'salesman' ? { biller: req.user._id } : {};
     if (customerId) query.customer = customerId;
     if (deliveryStatus) query.deliveryStatus = deliveryStatus;
@@ -67,8 +61,9 @@ export const getSalesBills = async (req, res, next) => {
       const bills = SalesBill.find(query).select('invoiceNumber invoiceDate customer netAmount paidAmount creditAmount cancelledAt')
         .populate('customer', 'storeName').sort({ invoiceDate: -1, _id: -1 }).lean();
       if (req.query.page) bills.skip((page - 1) * pageSize).limit(pageSize + 1);
-      const data = await bills;
-      return res.json({ success: true, hasMore: Boolean(req.query.page) && data.length > pageSize,
+      const [data, totals] = await Promise.all([bills,
+        req.query.totals==='1' && req.user.workspaceRole==='owner' ? tradeTotals(true,party,query.invoiceDate) : null]);
+      return res.json({ success: true, totals, hasMore: Boolean(req.query.page) && data.length > pageSize,
         data: req.query.page ? data.slice(0, pageSize) : data });
     }
 

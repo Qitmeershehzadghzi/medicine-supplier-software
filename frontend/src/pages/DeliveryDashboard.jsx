@@ -1,3 +1,4 @@
+import Period, {pakistanDate} from '../components/Period';
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { 
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 
 export default function DeliveryDashboard() {
+  const [range,setRange]=useState({});
   const [sheets, setSheets] = useState([]);
   const [selectedSheet, setSelectedSheet] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -22,8 +24,11 @@ export default function DeliveryDashboard() {
   const [riderRemarks, setRiderRemarks] = useState('');
 
   useEffect(() => {
-    fetchDeliverySheets();
-  }, []);
+    const c=new AbortController();
+    setSelectedSheet(null);setSheets([]);
+    fetchDeliverySheets(c.signal);
+    return ()=>c.abort();
+  }, [range]);
 
   useEffect(() => {
     if (!activeInvoiceItem) return undefined;
@@ -32,10 +37,11 @@ export default function DeliveryDashboard() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeInvoiceItem]);
 
-  const fetchDeliverySheets = async () => {
+  const fetchDeliverySheets = async (signal) => {
     setLoading(true);
     try {
-      const res = await api.get('/delivery/sheets');
+      const res = await api.get('/delivery/sheets',{params:range,signal});
+      if(signal?.aborted)return;
       if (res.data.success) {
         const list = res.data.data || [];
         setSheets(list);
@@ -44,9 +50,9 @@ export default function DeliveryDashboard() {
         setError('');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not load delivery sheets. Check the connection and retry.');
+      if(!signal?.aborted) setError(err.response?.data?.message || 'Could not load delivery sheets. Check the connection and retry.');
     } finally {
-      setLoading(false);
+      if(!signal?.aborted)setLoading(false);
     }
   };
 
@@ -90,7 +96,7 @@ export default function DeliveryDashboard() {
   return (
     <div className="space-y-6">
       
-      {/* Top Banner */}
+      <Period value={range} onApply={setRange}/>
       <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-[var(--shadow-md)]">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-[var(--primary-soft)] text-[var(--primary)] flex items-center justify-center border border-[var(--primary)]/30">
@@ -115,7 +121,7 @@ export default function DeliveryDashboard() {
             >
               {sheets.map(s => (
                 <option key={s._id} value={s._id}>
-                  #{s.sheetNumber} — {s.routeArea} ({new Date(s.date).toLocaleDateString()})
+                  #{s.sheetNumber} — {s.routeArea} ({pakistanDate(s.date)})
                 </option>
               ))}
             </select>

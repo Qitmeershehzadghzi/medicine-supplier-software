@@ -1,3 +1,6 @@
+import mongoose from 'mongoose';
+import { tradeTotals } from '../utils/reportTotals.js';
+import { toDateFilter, registerPage, textFilter } from '../utils/reportRange.js';
 import { recordAudit } from '../services/auditService.js';
 import { nonNegative, wholeQuantity, percentage, validatePayment, validateItems, purchaseLineAmounts } from '../utils/billingValidation.js';
 import PurchaseBill from '../models/PurchaseBill.js';
@@ -10,24 +13,27 @@ import { withTransaction, withSession } from '../utils/withTransaction.js';
 import { generateDocumentNumber } from '../utils/documentNumber.js';
 import { deleteCache } from '../services/cacheService.js';
 
-const toDateFilter = (startDate, endDate) => {
-  const range = {};
-  if (startDate) range.$gte = new Date(startDate);
-  if (endDate) {
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    range.$lte = end;
-  }
-  return range;
-};
-
 export const getPurchaseBills = async (req, res, next) => {
   try {
     const { companyId, startDate, endDate } = req.query;
+    if (companyId && !mongoose.isObjectIdOrHexString(companyId)) return res.status(400).json({message:'Invalid party.'});
+    const party = companyId ? new mongoose.Types.ObjectId(companyId) : null;
     const query = {};
     if (companyId) query.company = companyId;
     if (startDate || endDate) query.billDate = toDateFilter(startDate, endDate);
 
+    if(req.query.view==='register'){
+      if(req.query.search) query.billNumber=textFilter(req.query.search);
+      const bills=PurchaseBill.find(query).select('billNumber billDate company netAmount paidAmount')
+        .sort({billDate:-1,_id:-1}).populate('company','name').lean();
+      if(req.query.page){
+        const {skip,limit}=registerPage(req.query.page);
+        bills.skip(skip).limit(limit);
+      }
+      const [rows,totals]=await Promise.all([bills, req.query.totals==='1' && req.user.workspaceRole==='owner'
+        ? tradeTotals(false,party,query.billDate) : null]);
+      return res.json({success:true,totals,hasMore:!!req.query.page && rows.length>50,data:req.query.page?rows.slice(0,50):rows});
+    }
     const bills = await PurchaseBill.find(query)
       .populate('company', 'name code phone')
       .populate('items.medicine', 'brandName genericFormula packaging')

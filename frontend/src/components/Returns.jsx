@@ -1,3 +1,4 @@
+import Period, {pakistanDate} from './Period';
 import React, { useEffect, useState } from 'react';
 import api from '../api/client';
 
@@ -7,13 +8,15 @@ export default function Returns({ customers, companies, onSaved }) {
   const [reason, setReason] = useState('near_expiry'), [remarks, setRemarks] = useState('');
   const [claims, setClaims] = useState([]), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const style = 'bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 w-full';
-  const refresh = async () => {
+  const [range,setRange]=useState({});
+  const refresh = async (signal, includeStock=true) => {
     try {
-      const results = await Promise.all([api.get('/inventory/batches?includeEmpty=true'), api.get('/returns')]);
-      setBatches(results[0].data.data); setClaims(results[1].data.data);
-    } catch(e) { setMessage(e.response?.data?.message || 'Unable to load returns'); }
+      const results = await Promise.all([includeStock && api.get('/inventory/batches?includeEmpty=true',{signal}), api.get('/returns',{params:range,signal})]);
+      if(signal?.aborted)return;
+      if(includeStock) setBatches(results[0].data.data); setClaims(results[1].data.data);
+    } catch(e) { if(!signal?.aborted) setMessage(e.response?.data?.message || 'Unable to load returns'); }
   };
-  useEffect(() => { refresh(); }, []);
+  useEffect(()=>{const c=new AbortController();setClaims([]);refresh(c.signal,batches.length===0);return ()=>c.abort()},[range]);
   const selected = batches.find(b => b._id === batchId);
   const submit = async e => {
     e.preventDefault(); setMessage('');
@@ -41,6 +44,7 @@ export default function Returns({ customers, companies, onSaved }) {
       <label className="sm:col-span-2">Remarks<input className={style} value={remarks} onChange={e => setRemarks(e.target.value)} /></label>
       <button disabled={busy || !selected} className="bg-[var(--btn-primary)] rounded-lg p-2 disabled:opacity-40">{busy ? 'Processing…' : 'Process return & post note'}</button>
     </form>
-    <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{['Claim / note', 'Party', 'Type', 'Amount', 'Status'].map(h => <th className="p-3" key={h}>{h}</th>)}</tr></thead><tbody>{claims.map(c => <tr key={c._id} className="border-t border-[var(--border)]"><td className="p-3">{c.claimNumber}<br />{c.creditDebitNoteNo}</td><td>{c.customer?.storeName || c.company?.name}</td><td>{c.returnType.replaceAll('_', ' ')}</td><td>Rs {Number(c.totalAmount).toLocaleString('en-PK')}</td><td>{c.status}</td></tr>)}</tbody></table>{!claims.length && <p className="p-3 text-[var(--text-secondary)]">No returns recorded.</p>}</div>
+    <Period value={range} onApply={setRange}/>
+    <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{['Claim / note', 'Party', 'Type', 'Amount', 'Status'].map(h => <th className="p-3" key={h}>{h}</th>)}</tr></thead><tbody>{claims.map(c => <tr key={c._id} className="border-t border-[var(--border)]"><td className="p-3">{pakistanDate(c.claimDate)} · {c.claimNumber}<br />{c.creditDebitNoteNo}</td><td>{c.customer?.storeName || c.company?.name}</td><td>{c.returnType.replaceAll('_', ' ')}</td><td>Rs {Number(c.totalAmount).toLocaleString('en-PK')}</td><td>{c.status}</td></tr>)}</tbody></table>{!claims.length && <p className="p-3 text-[var(--text-secondary)]">No returns recorded.</p>}</div>
   </section>;
 }

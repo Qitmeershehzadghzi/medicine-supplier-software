@@ -444,3 +444,45 @@ kbd { font-family: inherit; }
 @media (min-width: 1440px) {
   .home-task-end kbd { display: inline; }
 }
+
+/* Use the space remaining after the navigation rail. */
+#stock-title { overflow-wrap: anywhere; }
+section[aria-labelledby="stock-title"] { container-type: inline-size; min-width: 0; }
+.stock-overview-item { overflow-wrap: anywhere; }
+@container (max-width: 620px) {
+  .stock-overview-item { grid-template-columns: minmax(0, 1fr); padding: .85rem; }
+  .stock-add-link { justify-content: center; min-height: 44px; }
+  .stock-overview-figures { grid-template-columns: 1fr 1fr 1.4fr; }
+}
+
+@media screen and (max-width: 639px) {
+  .home-hero { min-height: 0; padding: 1rem; }
+  .home-hero h1 { font-size: 1.6rem; }
+  .home-hero-content p { margin-block: .35rem; }
+  .workspace-page :is(input, select, textarea) { font-size: 16px; }
+  .workspace-page { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  .workspace-page :is(input, select, textarea, button) { scroll-margin-block: 6rem; }
+}
+.demo-entry { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.8rem 1rem; border:1px solid var(--border); background:var(--primary-soft); color:var(--primary-soft-text); border-radius:.85rem; text-decoration:none; }
+.login-content .demo-entry { margin-top:1rem; }
+.demo-entry:hover { border-color:var(--primary); }
+.demo-entry small { display:block; font-size:.82rem; font-weight:500; }
+.demo-entry > span:last-child { font-size:1.4rem; }
+
+.workspace-shell :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.workspace-shell :is(button,input,select,summary,tr,a) { scroll-margin-block: 6rem; }
+.workspace-shell tbody tr:focus-within { background:var(--primary-soft); }
+.period, .period-cards, .registration-grid { display:grid; gap:.75rem; align-items:end; }
+.period { display:flex; flex-wrap:wrap; gap:.5rem; padding:.8rem; border:1px solid var(--border); border-radius:.9rem; background:var(--bg-surface); }
+.period label { display:grid; gap:.3rem; min-width:0; flex:1 1 145px; color:var(--text-secondary); font-size:.84rem; font-weight:600; }
+.period small { flex-basis:100%; color:var(--text-secondary); }
+.period input,.period button { font-size:.93rem; background:var(--bg-app); color:var(--text-primary); border:1px solid var(--border-strong); padding:.55rem .75rem; min-height:44px; border-radius:.65rem; min-width:0; }
+.period .period-run,.period button:hover { background:var(--btn-primary); color:white; }
+.period-cards { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); align-items:stretch; }
+.period-cards>div { border-radius:12px; background:var(--bg-subtle); padding:.9rem; color:var(--text-secondary); font-size:.83rem; overflow-wrap:anywhere; }
+.period-cards strong { display:block; margin-top:.25rem; font-size:1.05rem; color:var(--text-primary); font-variant-numeric:tabular-nums; }
+.period-cards>div:last-child { background:var(--primary-soft); color:var(--primary-soft-text); }
+.registration-grid {grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));}
+.registration-grid input,.registration-grid select,.registration-grid button { min-height:44px; }
+.registration summary small { color:var(--text-secondary); }
+@media print { .period :is(button,label) {display:none} }

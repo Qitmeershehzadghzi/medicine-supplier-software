@@ -1,3 +1,4 @@
+import { toDateFilter } from '../utils/reportRange.js';
 import { createAudited, recordAudit } from '../services/auditService.js';
 import { withTransaction } from '../utils/withTransaction.js';
 import Expense from '../models/Expense.js';
@@ -7,12 +8,7 @@ export const getExpenses = async (req, res, next) => {
     const { category, startDate, endDate } = req.query;
     const query = {};
     if (category) query.category = category;
-    if (startDate || endDate) {
-      query.date = {};
-      if (startDate) query.date.$gte = new Date(startDate);
-      if (endDate) query.date.$lte = new Date(endDate);
-    }
-
+    if(startDate||endDate) query.date=toDateFilter(startDate,endDate);
     const expenses = await Expense.find(query)
       .populate('recordedBy', 'name')
       .sort({ date: -1 });

@@ -72,4 +72,6 @@ const ledgerEntrySchema = new mongoose.Schema({
 
 ledgerEntrySchema.index({ customer: 1, referenceNo: 1, transactionType: 1 });
 
+ledgerEntrySchema.index({ customer:1, date:1, createdAt:1, _id:1 });
+ledgerEntrySchema.index({ company:1, date:1, createdAt:1, _id:1 });
 export default mongoose.model('LedgerEntry', ledgerEntrySchema);

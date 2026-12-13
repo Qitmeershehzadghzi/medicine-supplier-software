@@ -1,3 +1,4 @@
+import { toDateFilter, registerPage, textFilter } from '../utils/reportRange.js';
 import { recordAudit } from '../services/auditService.js';
 import LedgerEntry from '../models/LedgerEntry.js';
 import Customer from '../models/Customer.js';
@@ -12,17 +13,6 @@ import { withTransaction } from '../utils/withTransaction.js';
 import { generateDocumentNumber } from '../utils/documentNumber.js';
 import { TRANSACTION_TYPES } from '../config/constants.js';
 
-const toDateFilter = (startDate, endDate) => {
-  const range = {};
-  if (startDate) range.$gte = new Date(startDate);
-  if (endDate) {
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    range.$lte = end;
-  }
-  return range;
-};
-
 export const getCustomerLedger = async (req, res, next) => {
   try {
     const { customerId } = req.params;
@@ -34,6 +24,20 @@ export const getCustomerLedger = async (req, res, next) => {
     const query = { partyType: 'customer', customer: customerId };
     if (startDate || endDate) query.date = toDateFilter(startDate, endDate);
 
+    if(req.query.page || req.query.view==='register'){
+      if(req.query.search) {
+        const rx=textFilter(req.query.search);
+        query.$or=[{description:rx},{referenceNo:rx}];
+      }
+      const cursor=LedgerEntry.find(query).sort({date:1,createdAt:1,_id:1}).lean();
+      if(req.query.page){
+        const {skip,limit}=registerPage(req.query.page);
+        cursor.skip(skip).limit(limit);
+      }
+      const rows=await cursor;
+      return res.json({success:true,hasMore:!!req.query.page && rows.length>50,
+        data:{currentBalance:customer.currentBalance,entries:req.query.page?rows.slice(0,50):rows}});
+    }
     const entries = await LedgerEntry.find(query)
       .populate('recordedBy', 'name')
       .sort({ date: 1, createdAt: 1 });
@@ -62,6 +66,20 @@ export const getCompanyLedger = async (req, res, next) => {
     const query = { partyType: 'company', company: companyId };
     if (startDate || endDate) query.date = toDateFilter(startDate, endDate);
 
+    if(req.query.page || req.query.view==='register'){
+      if(req.query.search) {
+        const rx=textFilter(req.query.search);
+        query.$or=[{description:rx},{referenceNo:rx}];
+      }
+      const cursor=LedgerEntry.find(query).sort({date:1,createdAt:1,_id:1}).lean();
+      if(req.query.page){
+        const {skip,limit}=registerPage(req.query.page);
+        cursor.skip(skip).limit(limit);
+      }
+      const rows=await cursor;
+      return res.json({success:true,hasMore:!!req.query.page && rows.length>50,
+        data:{currentBalance:company.currentBalance,entries:req.query.page?rows.slice(0,50):rows}});
+    }
     const entries = await LedgerEntry.find(query)
       .populate('recordedBy', 'name')
       .sort({ date: 1, createdAt: 1 });

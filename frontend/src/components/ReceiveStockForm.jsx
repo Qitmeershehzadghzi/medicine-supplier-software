@@ -1,3 +1,4 @@
+import { followWorkspaceLink } from '../useWorkspaceLocation.js';
 import { useState } from 'react';
 import { Link2, PackagePlus, Plus, Trash2 } from 'lucide-react';
 import api from '../api/client';
@@ -88,7 +89,7 @@ export default function ReceiveStockForm({ companies, medicines, initialMedicine
     <form className="stock-entry" onSubmit={receive}>
       {saved && <p role="status" className="rounded-xl bg-[var(--success-soft)] p-3 text-[var(--success-text)]">
         <strong>{saved.boxes} boxes added to stock.</strong> Purchase {saved.number} saved.
-        {canManageCatalog && <> <a className="font-semibold underline" href={workspacePaths.inventory}>View company stock</a></>}
+        {canManageCatalog && <> <a className="font-semibold underline" onClick={followWorkspaceLink} href={workspacePaths.inventory}>View company stock</a></>}
       </p>}
       <fieldset disabled={saving} className="min-w-0 space-y-5">
         {initialMedicine ? <section className="entry-panel flex flex-wrap items-center justify-between gap-3">
@@ -96,19 +97,19 @@ export default function ReceiveStockForm({ companies, medicines, initialMedicine
             <h3 className="text-lg font-bold">Add stock for {[initialMedicine.brandName, initialMedicine.strength].filter(Boolean).join(' ')}</h3>
             <p className="text-sm text-[var(--text-secondary)]">{initialMedicine.company?.name || companyOptions.find(option => option.id === companyId)?.label}</p>
           </div>
-          <a className="stock-batch-link" href={workspacePaths.inventory}>Back to company stock</a>
+          <a className="stock-batch-link" onClick={followWorkspaceLink} href={workspacePaths.inventory}>Back to company stock</a>
         </section> : <section className="entry-panel">
           <h3 className="billing-step"><span>1</span> Choose the supplier</h3>
           <SearchSelect label="Supplier" value={companyId} items={companyOptions} placeholder="Search company name"
             onChange={id => { if (id !== companyId) { setCompanyId(id); setLines([blankLine()]); } }} />
           {!companyOptions.length && <p className="entry-help">
-            {canManageCatalog ? <a href={workspacePaths.master_company}>Add a company first</a> : 'Ask the owner to add your supplier.'}
+            {canManageCatalog ? <a onClick={followWorkspaceLink} href={workspacePaths.master_company}>Add a company first</a> : 'Ask the owner to add your supplier.'}
           </p>}
         </section>}
         {companyId && <section className="entry-panel">
           <h3 className="billing-step"><span>2</span> Enter the delivered stock</h3>
           {!medicineOptions.length ? <p className="entry-help">
-            {canManageCatalog ? <a href={workspacePaths.master_medicine}>Add this supplier’s medicines first</a> : 'Ask the owner to add medicines for this supplier.'}
+            {canManageCatalog ? <a onClick={followWorkspaceLink} href={workspacePaths.master_medicine}>Add this supplier’s medicines first</a> : 'Ask the owner to add medicines for this supplier.'}
           </p> : <>
             <div className="grid gap-3">
               {lines.map((line, index) => (

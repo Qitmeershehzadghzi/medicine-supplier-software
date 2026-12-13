@@ -3,11 +3,20 @@ import { Keyboard } from 'lucide-react';
 import { Modal, Button } from './ui';
 
 const SHORTCUTS = [
+  ['Alt + M', 'Find a screen'],
+  ['↑ ↓ ← →', 'Move through menus and actions'],
+  ['Tab / Shift + Tab', 'Next or previous field'],
+  ['Enter', 'Select the highlighted option'],
+  ['F6', 'Store purchases and invoices (owner)'],
+  ['F7', 'Open store or supplier registration'],
+  ['Alt + D', 'From date'],
+  ['Alt + S', 'Search records'],
+  ['Alt + R', 'First report result'],
   ['F2', 'New Invoice (Sale)'],
   ['F3', 'New Purchase'],
   ['F4', 'Receive Payment'],
   ['F5', 'Medicine / Stock Search'],
-  ['F9', 'Save current Invoice or Form'],
+  ['F9', 'Save current invoice'],
   ['Ctrl + P', 'Print current Invoice'],
   ['Esc', 'Close popup or go back to Home'],
   ['?', 'Show this shortcuts guide'],

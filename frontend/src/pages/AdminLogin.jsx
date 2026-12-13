@@ -1,3 +1,4 @@
+import { DemoLink } from '../components/DemoLink';
 import { useState } from 'react';
 import {
   AlertCircle,
@@ -120,6 +121,7 @@ export default function AdminLogin() {
             </button>
           </form>
 
+          <DemoLink />
           <p className="login-foot">
             Need access? Ask the business owner to create a staff account for you.
           </p>

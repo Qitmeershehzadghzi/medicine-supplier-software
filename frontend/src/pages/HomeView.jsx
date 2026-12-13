@@ -1,7 +1,16 @@
+import { DemoLink } from '../components/DemoLink';
 import { useState } from 'react';
 import {
   ArrowRight, CalendarDays, ChevronDown, CircleHelp, Clock3, PackagePlus, Pill, ReceiptText, Wallet
 } from 'lucide-react';
+
+const rupees = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 });
+const indicators = [
+  ['Today’s sales', 'todaySales', 'sales'],
+  ['Receivables', 'totalReceivables', 'aging'],
+  ['Supplier dues', 'totalPayables', 'supplier_payment'],
+  ['Stock value', 'totalInventoryValue', 'inventory']
+];
 
 const tasks = [
   { key: 'purchases', label: 'Receive stock', detail: 'Add boxes from a supplier delivery', icon: PackagePlus, tone: 'apricot', shortcut: 'F3' },
@@ -30,6 +39,21 @@ export default function HomeView({ groups, onNavigate, onShowTour, summary }) {
             <kbd aria-hidden="true">F2</kbd>
           </button>
         </div>
+      </section>
+
+      <DemoLink />
+      <section aria-label="Business overview" className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+        {indicators.map(([label, metric, screen]) => (
+          <button key={metric} type="button" onClick={() => onNavigate(screen)}
+            className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 text-left hover:border-[var(--primary)] sm:p-4">
+            <span className="flex items-center justify-between gap-1 text-sm font-medium text-[var(--text-secondary)]">
+              {label}<ArrowRight size={15} aria-hidden="true" />
+            </span>
+            <strong className="mt-1 block break-words text-base tabular-nums sm:text-xl">
+              {Number.isFinite(summary?.[metric]) ? 'Rs ' + rupees.format(summary[metric]) : '—'}
+            </strong>
+          </button>
+        ))}
       </section>
 
       <section aria-labelledby="quick-actions-title">

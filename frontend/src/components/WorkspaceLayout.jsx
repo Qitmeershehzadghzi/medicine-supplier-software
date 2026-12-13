@@ -1,3 +1,4 @@
+import { useDeskKeys } from './useDeskKeys';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, LayoutGrid, Menu, Search, Settings, X } from 'lucide-react';
 
@@ -33,7 +34,7 @@ function Navigation({ groups, homeItem, active, onSelect }) {
         }
       }}>
         <Search size={17} aria-hidden="true" />
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label="Find a screen" placeholder="Find a screen" />
+        <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label="Find a screen" placeholder="Find a screen · Alt+M" />
       </form>
       {search ? (
         <div className="workspace-nav-items">
@@ -62,6 +63,7 @@ function Navigation({ groups, homeItem, active, onSelect }) {
 
 export default function WorkspaceLayout({ navGroups = [], primaryNav = [], moreNav = [], homeItem, active, onSelect, title, action, children }) {
   const menuRef = useRef(null);
+  useDeskKeys(menuRef);
   const menuTitle = useId();
   const groups = navGroups.length ? navGroups : [
     ...(primaryNav.length ? [{ key: 'main', label: 'Workspace', icon: LayoutGrid, items: primaryNav }] : []),

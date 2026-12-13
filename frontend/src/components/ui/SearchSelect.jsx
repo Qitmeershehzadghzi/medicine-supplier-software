@@ -7,13 +7,14 @@ import { Avatar } from './Avatar';
  *
  * items: [{ id, label, sublabel, rightText, rightSubtext, avatarName, avatarSrc, searchText }]
  */
+const noRecent = [];
 export const SearchSelect = React.forwardRef(function SearchSelect(
   {
     label,
     items = [],
     value = '',
     onChange,
-    recentIds = [],
+    recentIds = noRecent,
     placeholder = 'Type to search…',
     emptyMessage = 'No matching items found.',
     clearOnSelect = false,
@@ -45,30 +46,37 @@ export const SearchSelect = React.forwardRef(function SearchSelect(
     [items, value]
   );
 
-  // Sort with recentIds first, then filter by query
+  const index = useMemo(() => {
+    const recent = new Map(recentIds.map((id, i) => [id, i]));
+    const priority = [];
+    const rest = [];
+    for (const item of items) {
+      const entry = { item, text: [item.label, item.sublabel, item.searchText].join(' ').toLowerCase() };
+      if (recent.has(item.id)) priority.push(entry);
+      else rest.push(entry);
+    }
+    priority.sort((a, b) => recent.get(a.item.id) - recent.get(b.item.id));
+    return priority.concat(rest);
+  }, [items, recentIds]);
+
   const filteredItems = useMemo(() => {
-    const recentOrder = new Map(recentIds.map((rid, idx) => [rid, idx]));
-    const q = query.trim().toLowerCase();
-
-    const matched = q
-      ? items.filter((item) => {
-          const hay = `${item.label} ${item.sublabel || ''} ${item.searchText || ''}`.toLowerCase();
-          return hay.includes(q);
-        })
-      : items;
-
-    return [...matched]
-      .sort((a, b) => {
-        const ra = recentOrder.has(a.id) ? recentOrder.get(a.id) : 9999;
-        const rb = recentOrder.has(b.id) ? recentOrder.get(b.id) : 9999;
-        return ra - rb;
-      })
-      .slice(0, 40);
-  }, [items, recentIds, query]);
+    if (!open && !query.trim()) return [];
+    const term = query.trim().toLowerCase();
+    const matches = [];
+    for (const entry of index) {
+      if (entry.text.includes(term)) matches.push(entry.item);
+      if (matches.length === 40) break;
+    }
+    return matches;
+  }, [index, open, query]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [query, open]);
+
+  useEffect(()=>{
+    if(open) document.getElementById(listId+'-'+activeIndex)?.scrollIntoView({block:'nearest'});
+  },[open,listId,activeIndex]);
 
   // Close when clicking outside
   useEffect(() => {
@@ -88,6 +96,11 @@ export const SearchSelect = React.forwardRef(function SearchSelect(
   };
 
   const handleKeyDown = (e) => {
+    if(e.key==='Tab'){
+      setOpen(false);
+      setQuery('');
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!open) setOpen(true);
@@ -96,6 +109,7 @@ export const SearchSelect = React.forwardRef(function SearchSelect(
       e.preventDefault();
       setActiveIndex((prev) => Math.max(prev - 1, 0));
     } else if (e.key === 'Enter') {
+      if(open) e.preventDefault();
       if (open && filteredItems.length > 0) {
         e.preventDefault();
         selectItem(filteredItems[activeIndex] || filteredItems[0]);
