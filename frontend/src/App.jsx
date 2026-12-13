@@ -21,6 +21,7 @@ function Redirect({ to }) {
 function Workspace() {
   const { user, loading } = useAuth();
   const location = new URL(useWorkspaceLocation(), window.location.origin);
+  const [headerNavigation, setHeaderNavigation] = useState(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
@@ -65,14 +66,14 @@ function Workspace() {
   return (
     <BusinessProfileProvider>
       <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
-        <AdminNavbar onShowShortcuts={() => setShowShortcuts(true)} />
+        <AdminNavbar navigationRef={setHeaderNavigation} onShowShortcuts={() => setShowShortcuts(true)} />
         <main>
           <ErrorBoundary key={screen}>
             <Suspense fallback={<p role="status" className="p-5 text-[var(--text-secondary)]">Opening your workspace…</p>}>
               {user.workspaceRole === 'owner' ? (
-                <AdminDashboard activeTab={screen} query={location.searchParams} onShowTour={() => setShowTour(true)} />
+                <AdminDashboard headerNavigation={headerNavigation} activeTab={screen} query={location.searchParams} onShowTour={() => setShowTour(true)} />
               ) : (
-                <StaffWorkspace role={user.workspaceRole} tab={screen} query={location.searchParams} />
+                <StaffWorkspace headerNavigation={headerNavigation} role={user.workspaceRole} tab={screen} query={location.searchParams} />
               )}
             </Suspense>
           </ErrorBoundary>

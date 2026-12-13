@@ -9,6 +9,9 @@ test('workspace paths are deep-linkable and unique', () => {
   assert.equal(screenForPath('/invoices', 'salesman'), 'sales');
   assert.equal(screenForPath('/billing', 'salesman'), null);
   assert.equal(screenForPath('/settings/business', 'operator'), null);
+  assert.equal(screenForPath('/reports/sales', 'owner'), 'sales_report');
+  assert.equal(screenForPath('/reports/purchases', 'owner'), 'purchase_report');
+  assert.equal(screenForPath('/reports/purchases', 'operator'), null);
 });
 
 test('login restores allowed internal paths and denies external or role-restricted paths', () => {

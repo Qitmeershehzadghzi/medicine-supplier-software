@@ -6,7 +6,7 @@ import {
 
 const rupees = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 });
 const indicators = [
-  ['Today’s sales', 'todaySales', 'sales'],
+  ['Today’s sales', 'todaySales', 'sales_report'],
   ['Receivables', 'totalReceivables', 'aging'],
   ['Supplier dues', 'totalPayables', 'supplier_payment'],
   ['Stock value', 'totalInventoryValue', 'inventory']

@@ -4,8 +4,18 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { Avatar } from './ui';
 import Brand from './Brand';
+import { workspacePaths } from '../workspaceRoutes.js';
+import { followWorkspaceLink } from '../useWorkspaceLocation.js';
 
-export default function AdminNavbar({ onShowShortcuts }) {
+const systemLinks = [
+  ['users', 'Staff Accounts'],
+  ['import', 'Import Data'],
+  ['backups', 'Backups'],
+  ['audit', 'Audit Log'],
+  ['settings', 'Business Settings']
+];
+
+export default function AdminNavbar({ navigationRef, onShowShortcuts }) {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -32,7 +42,8 @@ export default function AdminNavbar({ onShowShortcuts }) {
 
   return (
     <header className="shell-header">
-      <Brand />
+      <Brand className="workspace-header-brand" />
+      <div className="workspace-header-navigation" ref={navigationRef} />
 
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         {onShowShortcuts && (
@@ -44,7 +55,7 @@ export default function AdminNavbar({ onShowShortcuts }) {
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-transparent px-2 text-sm font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <HelpCircle size={17} aria-hidden="true" />
-            <span className="hidden md:inline">Shortcuts</span>
+            <span className="hidden xl:inline">Shortcuts</span>
           </button>
         )}
 
@@ -94,6 +105,14 @@ export default function AdminNavbar({ onShowShortcuts }) {
                   {user?.email || user?.username || roleLabel}
                 </p>
               </div>
+              {user?.workspaceRole === 'owner' && systemLinks.map(([key, label]) => (
+                <a key={key} href={workspacePaths[key]} onClick={event => {
+                  followWorkspaceLink(event);
+                  setMenuOpen(false);
+                }} className="flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-semibold hover:bg-[var(--bg-subtle)]">
+                  {label}
+                </a>
+              ))}
               <div className="my-1 h-px bg-[var(--border)]" />
               <button
                 type="button"
