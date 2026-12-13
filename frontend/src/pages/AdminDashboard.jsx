@@ -4,7 +4,7 @@ import HomeView from './HomeView';
 import WorkspaceLayout from '../components/WorkspaceLayout';
 import {
   LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList,
-  Wallet, Search, Database
+  Wallet, Search, Database, PencilLine, UserPlus
 } from 'lucide-react';
 const AuditLog = lazy(()=>import('../components/AuditLog'));
 const StaffAccounts = lazy(()=>import('../components/StaffAccounts'));
@@ -57,16 +57,48 @@ const screenData = {
 
 const navGroups = [
   {
-    key: 'counter',
-    label: 'Counter',
+    key: 'registration',
+    label: 'Registration',
+    icon: UserPlus,
+    items: [
+      { key: 'master_store', label: 'Medical Stores', icon: Store },
+      { key: 'master_company', label: 'Companies', icon: Building2 },
+      { key: 'master_medicine', label: 'Medicines', icon: Pill },
+    ],
+  },
+  {
+    key: 'transaction',
+    label: 'Transaction',
     icon: Receipt,
     items: [
-      { key: 'billing', label: 'New Invoice', shortcut: 'F2', icon: Receipt },
-      { key: 'payments', label: 'Receive Payment', shortcut: 'F4', icon: Wallet },
-      { key: 'purchases', label: 'Receive stock', shortcut: 'F3', icon: ShoppingBag },
-      { key: 'sales', label: 'Sales & Invoices', icon: FileText },
+      { key: 'billing', label: 'New Sale Invoice', shortcut: 'F2', icon: Receipt },
+      { key: 'purchases', label: 'Purchase / Receive Stock', shortcut: 'F3', icon: ShoppingBag },
+      { key: 'payments', label: 'Receipt Voucher', shortcut: 'F4', icon: Wallet },
+      { key: 'supplier_payment', label: 'Payment Voucher', icon: CreditCard },
+      { key: 'expenses', label: 'Expense Voucher', icon: DollarSign },
+      { key: 'sales', label: 'Sales Register', icon: FileText },
+    ],
+  },
+  {
+    key: 'masters',
+    label: 'Parties & Masters',
+    icon: Building2,
+    items: [
+      { key: 'sales', label: 'Correct / Cancel Invoice', icon: FileText },
+      { key: 'purchases', label: 'Correct Purchase Bill', icon: ShoppingBag },
       { key: 'returns', label: 'Returns & Claims', icon: RotateCcw },
+    ],
+  },
+  {
+    key: 'reports',
+    label: 'Reports',
+    icon: BarChart3,
+    items: [
       { key: 'statements', label: 'Party Statements', icon: BookOpen },
+      { key: 'aging', label: 'Credit Aging', icon: CreditCard },
+      { key: 'profit', label: 'Profit Reports', icon: TrendingUp },
+      { key: 'monthly_activity', label: 'Monthly Money Report', icon: FileText },
+      { key: 'fast_slow', label: 'Stock Movement', icon: BarChart3 },
     ],
   },
   {
@@ -78,29 +110,6 @@ const navGroups = [
       { key: 'expiry', label: 'Expiry & Alerts', icon: Clock },
       { key: 'warehouse', label: 'Warehouse', icon: Warehouse },
       { key: 'delivery', label: 'Delivery Sheets', icon: Truck },
-      { key: 'fast_slow', label: 'Stock Movement', icon: BarChart3 },
-    ],
-  },
-  {
-    key: 'masters',
-    label: 'Registration',
-    icon: Building2,
-    items: [
-      { key: 'master_store', label: 'Medical Stores', icon: Store },
-      { key: 'master_company', label: 'Companies', icon: Building2 },
-      { key: 'master_medicine', label: 'Medicines', icon: Pill },
-    ],
-  },
-  {
-    key: 'accounts',
-    label: 'Accounts & Reports',
-    icon: Wallet,
-    items: [
-      { key: 'aging', label: 'Credit Aging', icon: CreditCard },
-      { key: 'expenses', label: 'Expenses', icon: DollarSign },
-      { key: 'supplier_payment', label: 'Pay Supplier', icon: CreditCard },
-      { key: 'profit', label: 'Profit Reports', icon: TrendingUp },
-      { key: 'monthly_activity', label: 'Monthly Money Report', icon: FileText },
     ],
   },
   {
