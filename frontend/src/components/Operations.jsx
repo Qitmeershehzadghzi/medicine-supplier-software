@@ -17,6 +17,7 @@ export default function Operations({ mode, companies, customers, medicines, onSa
   const [records, setRecords] = useState([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false), [search, setSearch] = useState('');
   const [party, setParty] = useState(''), [partyType, setPartyType] = useState('customer'), [balance, setBalance] = useState(0);
+  const [dateFrom, setDateFrom] = useState(''), [dateTo, setDateTo] = useState('');
   const [invoice, setInvoice] = useState(null);
   const [editing, setEditing] = useState(false);
   const [opening, setOpening] = useState('');
@@ -30,7 +31,11 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     try {
       if (mode === 'statements' && !party) { setRecords([]); return; }
       const path = { inventory: '/inventory/batches', purchases: '/purchases', sales: '/sales', statements: `/ledgers/${partyType}/${party}` }[mode];
-      const params = mode === 'sales' ? { view: 'register', page, search: registerSearch, customerId: party || undefined } : undefined;
+      const params = mode === 'sales'
+        ? { view: 'register', page, search: registerSearch, customerId: party || undefined }
+        : mode === 'statements'
+          ? { startDate: dateFrom || undefined, endDate: dateTo || undefined }
+          : undefined;
       const { data } = await api.get(path, { signal, params });
       if (signal?.aborted) return;
       setRecords(mode === 'statements' ? data.data.entries : data.data);
@@ -43,7 +48,7 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
-  }, [mode, party, partyType, page, registerSearch]);
+  }, [mode, party, partyType, page, registerSearch, dateFrom, dateTo]);
   useEffect(() => {
     if (mode !== 'sales') return;
     const timer = setTimeout(() => { setRegisterSearch(search.trim()); setPage(1); }, 250);
@@ -104,7 +109,7 @@ export default function Operations({ mode, companies, customers, medicines, onSa
       </label>
       <a className={button + ' inline-flex items-center'} href={workspacePaths.billing + (party ? '?store=' + encodeURIComponent(party) : '')}>New invoice</a>
     </div>}
-    {mode === 'statements' && <div className="flex flex-wrap gap-3 items-end"><label>Party type<select className={field} value={partyType} onChange={e => { setPartyType(e.target.value); setParty(''); setBalance(0); }}><option value="customer">Medical store</option><option value="company">Company</option></select></label><label>Party<select className={field} value={party} onChange={e => setParty(e.target.value)}><option value="">Select party</option>{parties.map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label>{party && <p>Current balance: Rs {money(balance)}</p>}</div>}
+    {mode === 'statements' && <div className="flex flex-wrap gap-3 items-end"><label>Party type<select className={field} value={partyType} onChange={e => { setPartyType(e.target.value); setParty(''); setBalance(0); }}><option value="customer">Medical store</option><option value="company">Company</option></select></label><label>Party<select className={field} value={party} onChange={e => setParty(e.target.value)}><option value="">Select party</option>{parties.map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label><label>From date<input type="date" className={field} value={dateFrom} max={dateTo || undefined} onChange={e => setDateFrom(e.target.value)} /></label><label>To date<input type="date" className={field} value={dateTo} min={dateFrom || undefined} onChange={e => setDateTo(e.target.value)} /></label>{(dateFrom || dateTo) && <button type="button" className={button} onClick={() => { setDateFrom(''); setDateTo(''); }}>Clear dates</button>}{party && <p>Current balance: Rs {money(balance)}</p>}</div>}
     <input aria-label="Search records" placeholder={mode === 'sales' ? 'Search bill number, store, or medicine' : 'Search records'} maxLength={mode === 'sales' ? 120 : undefined} className={field} value={search} onChange={e => setSearch(e.target.value)} />
     {loading ? <p role="status">Loading…</p> : mode === 'inventory' ? <Table headers={['Medicine', 'Batch', 'Expiry', 'Boxes', 'Cost / box', 'Trade price', 'Rack', 'Status']} rows={filtered.map(r => [r.medicine?.brandName, r.batchNumber, date(r.expiryDate), r.totalBoxesAvailable, money(r.costPriceBox), money(r.tpPriceBox), r.warehouseRack, r.isDamaged ? 'Quarantined' : r.expiryStatus.replaceAll('_', ' ')])} /> : mode === 'statements' ? <Table headers={['Date', 'Reference', 'Description', 'Debit', 'Credit', 'Balance']} rows={filtered.map(r => [date(r.date), r.referenceNo, r.description, money(r.debit), money(r.credit), money(r.balanceAfter)])} /> : <Table headers={['Bill', 'Date', 'Party', 'Net', 'Paid', 'Due', 'Details']} rows={filtered.map(r => [r.invoiceNumber || r.billNumber, date(r.invoiceDate || r.billDate), r.customer?.storeName || r.company?.name, money(r.netAmount), money(r.paidAmount), r.cancelledAt ? 'Cancelled' : money(r.creditAmount ?? (r.netAmount - r.paidAmount)), <button className="text-[var(--primary)]" disabled={Boolean(opening)} onClick={() => openInvoice(r)}>{opening === r._id ? "Opening…" : mode === "sales" ? "Open invoice" : "View purchase"}</button>])} />}
     {mode === 'sales' && (page > 1 || hasMore) && <div className="flex flex-wrap items-center justify-end gap-2">
