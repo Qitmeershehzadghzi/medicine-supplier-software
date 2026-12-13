@@ -1,4 +1,5 @@
-import { toDateFilter } from '../utils/reportRange.js';
+import {exportChunk} from '../utils/reportRange.js';
+import { registerPage,toDateFilter } from '../utils/reportRange.js';
 import { createAudited, recordAudit } from '../services/auditService.js';
 import { withTransaction } from '../utils/withTransaction.js';
 import Expense from '../models/Expense.js';
@@ -9,6 +10,16 @@ export const getExpenses = async (req, res, next) => {
     const query = {};
     if (category) query.category = category;
     if(startDate||endDate) query.date=toDateFilter(startDate,endDate);
+    if(req.query.exportAfter)return res.json(await exportChunk(Expense.find(query)
+      .select('date title category paidTo amount paymentMode'),req.query.exportAfter,{date:-1,_id:-1}));
+    if(req.query.page){
+      const {skip,limit}=registerPage(req.query.page);
+      const [rows,totals]=await Promise.all([
+        Expense.find(query).select('title date category amount').sort({date:-1,_id:-1}).skip(skip).limit(limit).lean(),
+        Expense.aggregate([{$match:query},{$group:{_id:null,total:{$sum:'$amount'}}}])
+      ]);
+      return res.json({success:true,data:{totalExpense:totals[0]?.total||0,expenses:rows.slice(0,50),hasMore:rows.length>50}});
+    }
     const expenses = await Expense.find(query)
       .populate('recordedBy', 'name')
       .sort({ date: -1 });

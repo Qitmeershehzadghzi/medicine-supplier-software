@@ -1,3 +1,4 @@
+import { performanceIndexes } from '../utils/performanceIndexes.js';
 import mongoose from 'mongoose';
 
 const purchaseItemSchema = new mongoose.Schema({
@@ -110,4 +111,5 @@ const purchaseBillSchema = new mongoose.Schema({
 
 purchaseBillSchema.index({ company:1, billDate:-1, _id:-1 });
 purchaseBillSchema.index({billDate:-1,_id:-1});
+performanceIndexes(purchaseBillSchema, 'PurchaseBill');
 export default mongoose.model('PurchaseBill', purchaseBillSchema);

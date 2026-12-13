@@ -1,5 +1,5 @@
 import { profitTotals } from '../utils/reportTotals.js';
-import { toDateFilter } from '../utils/reportRange.js';
+import { textFilter,toDateFilter } from '../utils/reportRange.js';
 import ReturnClaim from '../models/ReturnClaim.js';
 import StockAdjustment from '../models/StockAdjustment.js';
 import { financialSummary } from '../utils/financialSummary.js';
@@ -21,7 +21,8 @@ export const getDashboardSummary = async (req, res, next) => {
       { $match: { isActive: true, currentBalance: { $gt: 0 } } },
       { $group: { _id: null, total: { $sum: '$currentBalance' } } }
     ]);
-    const [[sales], [customers], [companies], [inventory], nearExpiryCount, expiredCount, [expenses]] = await Promise.all([
+    const sellable={$and:[{$eq:['$isDamaged',false]},{$gt:['$expiryDate',now]}]};
+    const [[sales], [customers], [companies], [inventory], [expenses]] = await Promise.all([
       SalesBill.aggregate([
         { $match: { cancelledAt: null, invoiceDate: today } },
         { $group: { _id: null, amount: { $sum: '$netAmount' }, profit: { $sum: '$totalProfit' }, count: { $sum: 1 } } }
@@ -29,11 +30,14 @@ export const getDashboardSummary = async (req, res, next) => {
       balanceTotal(Customer),
       balanceTotal(Company),
       BatchStock.aggregate([
-        { $match: { totalBoxesAvailable: { $gt: 0 }, isDamaged: false, expiryDate: { $gt: now } } },
-        { $group: { _id: null, value: { $sum: { $multiply: ['$totalBoxesAvailable', '$costPriceBox'] } }, boxes: { $sum: '$totalBoxesAvailable' } } }
+        {$match:{totalBoxesAvailable:{$gt:0}}},
+        {$group:{_id:null,
+          value:{$sum:{$cond:[sellable,{$multiply:['$totalBoxesAvailable','$costPriceBox']},0]}},
+          boxes:{$sum:{$cond:[sellable,'$totalBoxesAvailable',0]}},
+          near:{$sum:{$cond:[{$and:[{$gt:['$expiryDate',now]},{$lte:['$expiryDate',in30Days]}]},1,0]}},
+          expired:{$sum:{$cond:[{$and:[{$eq:[{$type:'$expiryDate'},'date']},{$lte:['$expiryDate',now]}]},1,0]}}
+        }}
       ]),
-      BatchStock.countDocuments({ totalBoxesAvailable: { $gt: 0 }, expiryDate: { $gt: now, $lte: in30Days } }),
-      BatchStock.countDocuments({ totalBoxesAvailable: { $gt: 0 }, expiryDate: { $lte: now } }),
       Expense.aggregate([{ $match: { date: today } }, { $group: { _id: null, total: { $sum: '$amount' } } }])
     ]);
 
@@ -48,8 +52,8 @@ export const getDashboardSummary = async (req, res, next) => {
         totalPayables: companies?.total ?? 0,
         totalInventoryValue: inventory?.value ?? 0,
         totalInventoryBoxes: inventory?.boxes ?? 0,
-        nearExpiryCount,
-        expiredCount
+        nearExpiryCount:inventory?.near??0,
+        expiredCount:inventory?.expired??0
       }
     });
   } catch (error) {
@@ -113,10 +117,17 @@ export const getFastSlowMovingReport = async (req, res, next) => {
     const matchStage = { cancelledAt: null };
     if (startDate || endDate) matchStage.invoiceDate = toDateFilter(startDate, endDate);
 
+    const filter={isActive:true};
+    if(req.query.medicine){
+      const rx=textFilter(req.query.medicine);
+      filter.$or=[{brandName:rx},{genericFormula:rx}];
+      matchStage['items.medicine']={$in:await Medicine.distinct('_id',filter)};
+    }
     // Aggregate sales item quantities per medicine
     const pipeline = [
       ...(Object.keys(matchStage).length ? [{ $match: matchStage }] : []),
       { $unwind: '$items' },
+      ...(filter.$or?[{$match:{'items.medicine':matchStage['items.medicine']}}]:[]),
       {
         $group: {
           _id: '$items.medicine',
@@ -128,11 +139,11 @@ export const getFastSlowMovingReport = async (req, res, next) => {
       { $sort: { totalBoxesSold: -1, totalRevenue: -1 } }
     ];
 
-    const salesAgg = await SalesBill.aggregate(pipeline);
+    const [salesAgg,allMedicines] = await Promise.all([
+      SalesBill.aggregate(pipeline),
+      Medicine.find(filter).select('brandName genericFormula strength company').populate('company','name').lean()
+    ]);
     const soldMedicineIds = salesAgg.map(s => s._id?.toString()).filter(Boolean);
-
-    // Load full medicine docs (with company) so the UI can show brand names
-    const allMedicines = await Medicine.find({ isActive: true }).populate('company', 'name').lean();
     const soldMeds = soldMedicineIds.length
       ? allMedicines
       : [];

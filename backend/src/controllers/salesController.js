@@ -1,3 +1,5 @@
+import {exportChunk} from '../utils/reportRange.js';
+import BatchStock from '../models/BatchStock.js';
 import mongoose from 'mongoose';
 import { tradeTotals } from '../utils/reportTotals.js';
 import { toDateFilter } from '../utils/reportRange.js';
@@ -51,7 +53,9 @@ export const getSalesBills = async (req, res, next) => {
       if (!Number.isSafeInteger(page) || page < 1 || typeof search !== 'string' || search.length > 120) {
         return res.status(400).json({ success: false, message: 'Invalid invoice page or search term.' });
       }
-      if (search.trim()) {
+      if (search.trim().startsWith('=')) {
+        query.invoiceNumber=search.trim().slice(1).trim();
+      } else if (search.trim()) {
         const literal = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const match = { $regex: literal, $options: 'i' };
         const customers = await Customer.find({ storeName: match }).select('_id').lean();
@@ -60,6 +64,7 @@ export const getSalesBills = async (req, res, next) => {
       const pageSize = 50;
       const bills = SalesBill.find(query).select('invoiceNumber invoiceDate customer netAmount paidAmount creditAmount cancelledAt')
         .populate('customer', 'storeName').sort({ invoiceDate: -1, _id: -1 }).lean();
+      if(req.query.exportAfter) return res.json(await exportChunk(bills,req.query.exportAfter,{invoiceDate:-1,_id:-1}));
       if (req.query.page) bills.skip((page - 1) * pageSize).limit(pageSize + 1);
       const [data, totals] = await Promise.all([bills,
         req.query.totals==='1' && req.user.workspaceRole==='owner' ? tradeTotals(true,party,query.invoiceDate) : null]);
@@ -137,6 +142,18 @@ export const createSalesBill = async (req, res, next) => {
       let totalCostOfGoodsSold = 0;
       const processedItems = [];
 
+      // One ordered read and one guarded write for automatic multi-line invoices.
+      // Manual overrides retain the existing per-line checks, including mixed orders.
+      const pooled = requested.length>1 && !requested.some(line=>line.manualBatchId);
+      const pools = new Map(medicineIds.map(id=>[id,[]]));
+      const deductions = new Map();
+      if(pooled){
+        const batches=await BatchStock.find({medicine:{$in:medicineIds},isDamaged:false,
+          totalBoxesAvailable:{$gt:0},expiryDate:{$gt:new Date()}})
+          .select('medicine batchNumber totalBoxesAvailable expiryDate costPriceBox tpPriceBox mrpPriceBox')
+          .sort({medicine:1,expiryDate:1}).session(session).lean();
+        for(const batch of batches) pools.get(String(batch.medicine)).push(batch);
+      }
       // 1. Process items and allocate stock via FEFO (auto or manual batch)
       for (const item of requested) {
         const medicine = catalog.get(String(item.medicineId).toLowerCase());
@@ -153,7 +170,7 @@ export const createSalesBill = async (req, res, next) => {
           medicine._id,
           totalBoxesToDeduct,
           item.manualBatchId || null,
-          session
+          session, pooled ? pools.get(String(medicine._id)) : null
         );
 
         // Distribute boxes across allocated batches, keeping the billable /
@@ -196,13 +213,25 @@ export const createSalesBill = async (req, res, next) => {
           });
 
           // Deduct physical stock from this batch (billable + bonus boxes)
-          await deductSalesStock(alloc.batchStockId, alloc.allocatedBoxes, session);
+          if(pooled){
+            const id=String(alloc.batchStockId);
+            deductions.set(id,(deductions.get(id)||0)+alloc.allocatedBoxes);
+          }else await deductSalesStock(alloc.batchStockId, alloc.allocatedBoxes, session);
 
           billableLeft -= takeBillable;
           bonusLeft -= takeBonus;
         }
       }
 
+      if(deductions.size){
+        const now=new Date();
+        const writes=Array.from(deductions,([_id,qty])=>({updateOne:{
+          filter:{_id,totalBoxesAvailable:{$gte:qty},isDamaged:false,expiryDate:{$gt:now}},
+          update:{$inc:{totalBoxesAvailable:-qty}}
+        }}));
+        const result=await BatchStock.bulkWrite(writes,{session});
+        if(result.matchedCount!==writes.length)throw Object.assign(new Error('Stock changed. Refresh and retry.'),{statusCode:409});
+      }
       const netAmount = Math.round(processedItems.reduce((sum, item) => sum + item.lineTotal, 0) * 100) / 100;
       calculatedDiscount = calculatedGross - netAmount;
       validatePayment(paymentMode, paidAmount, netAmount);

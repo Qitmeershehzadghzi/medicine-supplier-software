@@ -1,3 +1,4 @@
+import { performanceIndexes } from '../utils/performanceIndexes.js';
 import mongoose from 'mongoose';
 import { PAYMENT_MODES, DELIVERY_STATUSES } from '../config/constants.js';
 
@@ -133,4 +134,5 @@ salesBillSchema.index({ invoiceDate: -1, _id: -1 });
 salesBillSchema.index({ customer: 1, invoiceDate: -1, _id: -1 });
 salesBillSchema.index({ biller: 1, invoiceDate: -1, _id: -1 });
 
+performanceIndexes(salesBillSchema, 'SalesBill');
 export default mongoose.model('SalesBill', salesBillSchema);

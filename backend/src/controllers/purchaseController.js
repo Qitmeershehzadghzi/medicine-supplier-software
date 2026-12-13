@@ -1,3 +1,4 @@
+import {exportChunk} from '../utils/reportRange.js';
 import mongoose from 'mongoose';
 import { tradeTotals } from '../utils/reportTotals.js';
 import { toDateFilter, registerPage, textFilter } from '../utils/reportRange.js';
@@ -26,6 +27,7 @@ export const getPurchaseBills = async (req, res, next) => {
       if(req.query.search) query.billNumber=textFilter(req.query.search);
       const bills=PurchaseBill.find(query).select('billNumber billDate company netAmount paidAmount')
         .sort({billDate:-1,_id:-1}).populate('company','name').lean();
+      if(req.query.exportAfter) return res.json(await exportChunk(bills,req.query.exportAfter,{billDate:-1,_id:-1}));
       if(req.query.page){
         const {skip,limit}=registerPage(req.query.page);
         bills.skip(skip).limit(limit);

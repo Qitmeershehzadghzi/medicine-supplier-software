@@ -1,14 +1,11 @@
 import { createAudited, updateAudited } from '../services/auditService.js';
 import Customer from '../models/Customer.js';
 import SalesBill from '../models/SalesBill.js';
-import { getCache, setCache, deleteCache } from '../services/cacheService.js';
+import { deleteCache } from '../services/cacheService.js';
 
 export const getCustomers = async (req, res, next) => {
   try {
     const { routeArea, search } = req.query;
-    const cacheKey = `customers:${routeArea || 'all'}:${search || 'all'}`;
-    const cached = await getCache(cacheKey);
-    if (cached) return res.json({ success: true, fromCache: true, data: cached });
 
     const query = { isActive: true };
     if (routeArea) query.routeArea = routeArea;
@@ -25,8 +22,7 @@ export const getCustomers = async (req, res, next) => {
       ];
     }
 
-    const customers = await Customer.find(query).sort({ storeName: 1 });
-    await setCache(cacheKey, customers, 300);
+    const customers = await Customer.find(query).sort({ storeName: 1 }).lean();
 
     res.json({ success: true, data: customers });
   } catch (error) {

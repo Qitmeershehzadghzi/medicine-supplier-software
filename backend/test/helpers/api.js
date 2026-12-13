@@ -1,3 +1,6 @@
+import dashboard from '../../src/routes/dashboardRoutes.js';
+import returns from '../../src/routes/returnRoutes.js';
+import expenses from '../../src/routes/expenseRoutes.js';
 import express from 'express';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Duplex } from 'node:stream';
@@ -16,7 +19,7 @@ import purchases from '../../src/routes/purchaseRoutes.js';
 import customers from '../../src/routes/customerRoutes.js';
 
 const app = express();
-for (const [path, router] of Object.entries({ auth, reports, sales, users, backups, imports, ledgers: ledger, 'business-profile': business, inventory, medicines, purchases, customers })) {
+for (const [path, router] of Object.entries({ auth, dashboard, reports, sales, returns, expenses, users, backups, imports, ledgers: ledger, 'business-profile': business, inventory, medicines, purchases, customers })) {
   app.use('/api/' + path, router);
 }
 app.use(errorHandler);

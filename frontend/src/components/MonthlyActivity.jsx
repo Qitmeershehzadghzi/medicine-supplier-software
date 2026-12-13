@@ -1,3 +1,4 @@
+import ExportCsv from '../components/ExportCsv';
 import Period, {thisMonth} from './Period';
 import { useEffect, useState } from 'react';
 import api from '../api/client';
@@ -14,6 +15,7 @@ const names = {
 const pageSize = 25;
 
 export default function MonthlyActivity() {
+  const [kind,setKind]=useState('');
   const [month, setMonth] = useState(() => monthFormatter.format(new Date()));
   const [range,setRange]=useState(thisMonth);
   const [report, setReport] = useState(null);
@@ -24,13 +26,13 @@ export default function MonthlyActivity() {
     if (!month&&!range.startDate) return;
     setReport(null); setError('');
     const controller = new AbortController();
-    api.get('/reports/monthly-activity', { params: { ...range, page:page+1 }, signal: controller.signal })
+    api.get('/reports/monthly-activity', { params: { ...range, kind:kind||undefined, page:page+1 }, signal: controller.signal })
       .then(response => !controller.signal.aborted && setReport(response.data.data))
       .catch(err => {
         if (!controller.signal.aborted) setError(err.response?.data?.message || 'Could not load this month’s entries.');
       });
     return () => controller.abort();
-  }, [range,page]);
+  }, [range,page,kind]);
 
   const count=report?.count??0;
   const entries = report?.entries ?? [];
@@ -47,7 +49,15 @@ export default function MonthlyActivity() {
             className="min-h-10 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3" />
         </label>
       </header>
+      <label>Activity <select value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}}>
+        <option value="">All movements</option>
+        <option value="payment_in">Store receipts</option>
+        <option value="payment_out">Supplier payments</option>
+      </select></label>
       <Period key={month} value={range} allowAll={false} onApply={dates=>{setMonth('');setRange(dates);setPage(0)}}/>
+      <ExportCsv mode="cash-book" disabled={!range.startDate||!range.endDate}
+        sources={[{path:'/reports/monthly-activity',params:{...range,kind:kind||undefined}},...(!kind?[{path:'/expenses',params:range}]:[])]}
+        fields={['date','referenceNo','transactionType','customer','company','paymentMethod','debit','credit','invoicePaidChange','description','title','category','paidTo','amount','paymentMode']}/>
       {error && <p role="alert" className="text-[var(--danger-text)]">{error}</p>}
       {!report && !error && <p role="status">{range.startDate ? 'Loading monthly entries.' : 'Select a month to see its entries.'}</p>}
       {report && <>
@@ -59,7 +69,7 @@ export default function MonthlyActivity() {
             </Card>
           ))}
         </div>
-        <p className="text-sm text-[var(--text-secondary)]">Totals include recorded payments and expenses. Returns and adjustments appear in the entries. Reconcile cheque clearance and refunds with your bank records.</p>
+        {!kind && <p className="text-sm text-[var(--text-secondary)]">Totals include recorded payments and expenses. Returns and adjustments appear in the entries. Reconcile cheque clearance and refunds with your bank records.</p>}
         {entries.length === 0 ? <p>No entries recorded for this period.</p> : (
           <Card className="overflow-x-auto">
             <table className="w-full min-w-[660px] text-left text-sm">

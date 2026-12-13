@@ -1,3 +1,4 @@
+import { performanceIndexes } from '../utils/performanceIndexes.js';
 import mongoose from 'mongoose';
 import { RETURN_TYPES } from '../config/constants.js';
 
@@ -86,4 +87,5 @@ const returnClaimSchema = new mongoose.Schema({
 
 returnClaimSchema.index({ customer:1, claimDate:1, _id:1 });
 returnClaimSchema.index({ company:1, claimDate:1, _id:1 });
+performanceIndexes(returnClaimSchema, 'ReturnClaim');
 export default mongoose.model('ReturnClaim', returnClaimSchema);

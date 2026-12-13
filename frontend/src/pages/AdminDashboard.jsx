@@ -1,3 +1,4 @@
+import ExportCsv from '../components/ExportCsv';
 import Period, { pakistanDate } from '../components/Period';
 import HomeView from './HomeView';
 import WorkspaceLayout from '../components/WorkspaceLayout';
@@ -5,12 +6,12 @@ import {
   LayoutDashboard, RotateCcw, Store, BookOpen, Upload, Settings, ClipboardList,
   Wallet, Search, Database
 } from 'lucide-react';
-import AuditLog from '../components/AuditLog';
-import StaffAccounts from '../components/StaffAccounts';
-import BusinessSettings from '../components/BusinessSettings';
-import Backups from '../components/Backups';
-import ExpiryAlerts from '../components/ExpiryAlerts';
-import MonthlyActivity from '../components/MonthlyActivity';
+const AuditLog = lazy(()=>import('../components/AuditLog'));
+const StaffAccounts = lazy(()=>import('../components/StaffAccounts'));
+const BusinessSettings = lazy(()=>import('../components/BusinessSettings'));
+const Backups = lazy(()=>import('../components/Backups'));
+const ExpiryAlerts = lazy(()=>import('../components/ExpiryAlerts'));
+const MonthlyActivity = lazy(()=>import('../components/MonthlyActivity'));
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import api from '../api/client';
 import { navigateWorkspace } from '../useWorkspaceLocation.js';
@@ -131,9 +132,10 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
   const [msg, setMsg] = useState('');
   const [formError, setFormError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [expenseInfo,setExpenseInfo]=useState({});
   const [dates,setDates]=useState({});
   const reportDates = dates[activeTab];
-  const dateBar = <Period key={activeTab} value={reportDates||{}} onApply={range=>setDates(prev=>({...prev,[activeTab]:range}))}/>;
+  const dateBar = <Period key={activeTab} value={reportDates||{}} onApply={range=>setDates(prev=>({...prev,[activeTab]:{...range,medicine:reportDates?.medicine}}))}/>;
   const dataRequest = useRef(null);
   const dataScreen = activeTab === 'inventory' && query.get('view') === 'batches' ? 'batchInventory' : activeTab;
 
@@ -220,12 +222,12 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
       summary: ['/reports/dashboard-summary', setSummary], movement: ['/reports/fast-slow-moving', setFastSlow],
       aging: ['/ledgers/aging', setAgingData], companies: ['/companies', setCompanies],
       customers: ['/customers', setCustomers], medicines: ['/medicines', setMedicines],
-      expenses: ['/expenses', data => setExpenses(data.expenses || [])]
+      expenses: ['/expenses', data => {setExpenses(data.expenses || []);setExpenseInfo({total:data.totalExpense,more:data.hasMore})}]
     };
     await Promise.all(resources.map(async name => {
       const [path, update] = endpoints[name];
       try {
-        const { data } = await api.get(path, { signal: controller.signal, params: reportDates });
+        const { data } = await api.get(path, { signal: controller.signal, params: name==='expenses'?{page:1,...reportDates}:reportDates });
         if (!controller.signal.aborted && data.success) update(data.data);
       } catch (err) {
         if (!controller.signal.aborted) setLoadError(err.response?.data?.message || 'Could not load this screen. Please try again.');
@@ -756,7 +758,15 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
       )}
 
       {/* TAB 6: FAST VS SLOW */}
-      {activeTab === 'fast_slow' && dateBar}
+      {activeTab === 'fast_slow' && <>{dateBar}
+        <form className="period" onSubmit={e=>{
+          e.preventDefault();
+          const medicine=e.currentTarget.elements.medicine.value.trim();
+          setDates(prev=>({...prev,fast_slow:{...prev.fast_slow,medicine}}));
+        }}>
+          <label>Brand or formula<input name="medicine" maxLength={120} defaultValue={reportDates?.medicine}/></label>
+          <button className="period-run">Filter medicines</button>
+        </form></>}
       {activeTab === 'fast_slow' && !loading && !loadError && fastSlow && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
@@ -887,7 +897,14 @@ export default function AdminDashboard({ onShowTour, activeTab, query }) {
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
               Daily Expense Book & Cash Outflow
             </h3>
+            <ExportCsv mode="expenses" path="/expenses" params={reportDates} fields={['date','title','category','paidTo','amount','paymentMode']}/>
             {dateBar}
+            {!loading && !loadError && <div className="flex gap-4">
+              Total Rs {expenseInfo.total?.toLocaleString()}
+              <button disabled={!(reportDates?.page>1)} onClick={()=>setDates(prev=>({...prev,expenses:{...reportDates,page:reportDates.page-1}}))}>Previous</button>
+              Page {reportDates?.page||1}
+              <button disabled={!expenseInfo.more} onClick={()=>setDates(prev=>({...prev,expenses:{...reportDates,page:(reportDates?.page||1)+1}}))}>Next</button>
+            </div>}
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left font-mono">
                 <thead>

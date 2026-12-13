@@ -1,0 +1,17 @@
+invoices {'rows': 50, 'postResponse': 95, 'total': 325}
+invoices {'rows': 50, 'postResponse': 94, 'total': 213}
+invoices {'rows': 50, 'postResponse': 144, 'total': 297}
+invoices {'rows': 50, 'postResponse': 87, 'total': 230}
+stock?view=batches {'rows': 10000, 'postResponse': 3222, 'total': 3833}
+stock?view=batches {'rows': 10000, 'postResponse': 3052, 'total': 3663}
+stock?view=batches {'rows': 10000, 'postResponse': 2812, 'total': 4768}
+stock?view=batches {'rows': 10000, 'postResponse': 2790, 'total': 3459}
+invoices {'rows': 50, 'postResponse': 211, 'total': 487}
+invoices {'rows': 50, 'postResponse': 90, 'total': 277}
+invoices {'rows': 50, 'postResponse': 103, 'total': 231}
+invoices {'rows': 50, 'postResponse': 85, 'total': 248}
+stock?view=batches {'rows': 50, 'postResponse': 82, 'total': 213}
+stock?view=batches {'rows': 50, 'postResponse': 83, 'total': 214}
+stock?view=batches {'rows': 50, 'postResponse': 77, 'total': 198}
+stock?view=batches {'rows': 50, 'postResponse': 95, 'total': 214}
+Keyboard, export, virtual viewport, desktop and mobile navigation passed

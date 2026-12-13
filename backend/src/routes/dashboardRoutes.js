@@ -18,87 +18,91 @@ router.get('/charts', getDashboardCharts);
 router.get('/', async (req, res, next) => {
   try {
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const day=new Date(+now+18000000).toISOString().slice(0,10);
+    const startOfMonth=new Date(day.slice(0,8)+'01T00:00:00+05:00');
+    const startOfToday=new Date(day+'T00:00:00+05:00');
+    const sevenDaysAgo=new Date(+startOfToday-6*86400000);
+    const tomorrow=new Date(+startOfToday+86400000);
+    const [monthlySales, todaySales, monthlyPurchases, stockValue, customerReceivables, monthlyExpenses, recentInvoices, dailyTrend, topMedicines]=await Promise.all([
+      // Sales KPIs
+      SalesBill.aggregate([
+        { $match: { cancelledAt: null, invoiceDate: { $gte: startOfMonth, $lt: tomorrow } } },
+        { $group: { _id: null, totalSales: { $sum: '$netAmount' }, totalProfit: { $sum: '$totalProfit' }, count: { $sum: 1 } } }
+      ]),
 
-    // Sales KPIs
-    const monthlySales = await SalesBill.aggregate([
-      { $match: { cancelledAt: null, invoiceDate: { $gte: startOfMonth } } },
-      { $group: { _id: null, totalSales: { $sum: '$netAmount' }, totalProfit: { $sum: '$totalProfit' }, count: { $sum: 1 } } }
-    ]);
+      SalesBill.aggregate([
+        { $match: { cancelledAt: null, invoiceDate: { $gte: startOfToday, $lt: tomorrow } } },
+        { $group: { _id: null, totalSales: { $sum: '$netAmount' }, count: { $sum: 1 } } }
+      ]),
 
-    const todaySales = await SalesBill.aggregate([
-      { $match: { cancelledAt: null, invoiceDate: { $gte: startOfToday } } },
-      { $group: { _id: null, totalSales: { $sum: '$netAmount' }, count: { $sum: 1 } } }
-    ]);
+      // Purchase KPIs
+      PurchaseBill.aggregate([
+        { $match: { billDate: { $gte: startOfMonth, $lt: tomorrow } } },
+        { $group: { _id: null, totalPurchases: { $sum: '$netAmount' }, count: { $sum: 1 } } }
+      ]),
 
-    // Purchase KPIs
-    const monthlyPurchases = await PurchaseBill.aggregate([
-      { $match: { billDate: { $gte: startOfMonth } } },
-      { $group: { _id: null, totalPurchases: { $sum: '$netAmount' }, count: { $sum: 1 } } }
-    ]);
+      // Stock value (whole boxes)
+      BatchStock.aggregate([
+        { $match: { totalBoxesAvailable: { $gt: 0 } } },
+        { $group: { _id: null, totalValue: { $sum: { $multiply: ['$totalBoxesAvailable', '$costPriceBox'] } }, totalBoxes: { $sum: '$totalBoxesAvailable' } } }
+      ]),
 
-    // Stock value (whole boxes)
-    const stockValue = await BatchStock.aggregate([
-      { $match: { totalBoxesAvailable: { $gt: 0 } } },
-      { $group: { _id: null, totalValue: { $sum: { $multiply: ['$totalBoxesAvailable', '$costPriceBox'] } }, totalBoxes: { $sum: '$totalBoxesAvailable' } } }
-    ]);
+      // Customer receivables
+      Customer.aggregate([
+        { $match: { currentBalance: { $gt: 0 } } },
+        { $group: { _id: null, totalReceivable: { $sum: '$currentBalance' }, count: { $sum: 1 } } }
+      ]),
 
-    // Customer receivables
-    const customerReceivables = await Customer.aggregate([
-      { $match: { currentBalance: { $gt: 0 } } },
-      { $group: { _id: null, totalReceivable: { $sum: '$currentBalance' }, count: { $sum: 1 } } }
-    ]);
+      // Expenses
+      Expense.aggregate([
+        { $match: { date: { $gte: startOfMonth, $lt: tomorrow } } },
+        { $group: { _id: null, totalExpenses: { $sum: '$amount' } } }
+      ]),
 
-    // Expenses
-    const monthlyExpenses = await Expense.aggregate([
-      { $match: { date: { $gte: startOfMonth } } },
-      { $group: { _id: null, totalExpenses: { $sum: '$amount' } } }
-    ]);
+      // Recent invoices
+      SalesBill.find({ cancelledAt: null })
+        .populate('customer', 'storeName phone routeArea')
+        .sort({ invoiceDate: -1 })
+        .limit(10).lean(),
 
-    // Recent invoices
-    const recentInvoices = await SalesBill.find({ cancelledAt: null })
-      .populate('customer', 'storeName phone routeArea')
-      .sort({ invoiceDate: -1 })
-      .limit(10);
+      // Daily sales trend (last 7 days)
+      SalesBill.aggregate([
+        { $match: { cancelledAt: null, invoiceDate: { $gte: sevenDaysAgo, $lt: tomorrow } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$invoiceDate', timezone: 'Asia/Karachi' } },
+            sales: { $sum: '$netAmount' },
+            profit: { $sum: '$totalProfit' },
+            count: { $sum: 1 }
+          }
+        },
+        { $sort: { _id: 1 } }
+      ]),
 
-    // Daily sales trend (last 7 days)
-    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const dailyTrend = await SalesBill.aggregate([
-      { $match: { cancelledAt: null, invoiceDate: { $gte: sevenDaysAgo } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$invoiceDate' } },
-          sales: { $sum: '$netAmount' },
-          profit: { $sum: '$totalProfit' },
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { _id: 1 } }
-    ]);
+      // Top selling medicines
+      SalesBill.aggregate([
+        { $match: { cancelledAt: null, invoiceDate: { $gte: startOfMonth, $lt: tomorrow } } },
+        { $unwind: '$items' },
+        {
+          $group: {
+            _id: '$items.medicine',
+            totalBoxes: { $sum: '$items.quantityBoxes' },
+            totalRevenue: { $sum: '$items.lineTotal' }
+          }
+        },
+        { $sort: { totalRevenue: -1 } },
+        { $limit: 5 },
+        {
+          $lookup: {
+            from: 'medicines',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'medicine'
+          }
+        },
+        { $unwind: { path: '$medicine', preserveNullAndEmptyArrays: true } }
+      ]),
 
-    // Top selling medicines
-    const topMedicines = await SalesBill.aggregate([
-      { $match: { cancelledAt: null, invoiceDate: { $gte: startOfMonth } } },
-      { $unwind: '$items' },
-      {
-        $group: {
-          _id: '$items.medicine',
-          totalBoxes: { $sum: '$items.quantityBoxes' },
-          totalRevenue: { $sum: '$items.lineTotal' }
-        }
-      },
-      { $sort: { totalRevenue: -1 } },
-      { $limit: 5 },
-      {
-        $lookup: {
-          from: 'medicines',
-          localField: '_id',
-          foreignField: '_id',
-          as: 'medicine'
-        }
-      },
-      { $unwind: { path: '$medicine', preserveNullAndEmptyArrays: true } }
     ]);
 
     const result = {

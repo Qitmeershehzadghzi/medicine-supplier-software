@@ -120,23 +120,27 @@ export const settleCustomerCreditBills = async (customerId, amount, session = nu
     SalesBill.find({
       customer: customerId,
       creditAmount: { $gt: 0 }
-    }).sort({ invoiceDate: 1, createdAt: 1 }),
+    }).select("creditAmount").sort({ invoiceDate: 1, createdAt: 1 }),
     session
   );
 
   let settledTotal = 0;
-  const saveOptions = session ? { session } : {};
+  const writes = [];
   for (const bill of unpaidBills) {
     if (remaining <= 0) break;
 
     const payAgainstBill = Math.min(bill.creditAmount, remaining);
-    bill.creditAmount = Math.round((bill.creditAmount - payAgainstBill) * 100) / 100;
-    await bill.save(saveOptions);
+    const creditAmount = Math.round((bill.creditAmount - payAgainstBill) * 100) / 100;
+    writes.push({updateOne:{filter:{_id:bill._id,creditAmount:bill.creditAmount},update:{$set:{creditAmount}}}});
 
     remaining = Math.round((remaining - payAgainstBill) * 100) / 100;
     settledTotal += payAgainstBill;
   }
 
+  if(writes.length){
+    const result=await SalesBill.bulkWrite(writes,{session});
+    if(result.matchedCount!==writes.length) throw Object.assign(new Error('Invoice balance changed. Retry payment.'),{statusCode:409});
+  }
   return settledTotal;
 };
 

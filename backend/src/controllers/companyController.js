@@ -1,15 +1,11 @@
 import { createAudited, updateAudited } from '../services/auditService.js';
 import Company from '../models/Company.js';
-import { getCache, setCache, deleteCache } from '../services/cacheService.js';
+import { deleteCache } from '../services/cacheService.js';
 
 export const getCompanies = async (req, res, next) => {
   try {
-    const cacheKey = 'companies:all';
-    const cached = await getCache(cacheKey);
-    if (cached) return res.json({ success: true, fromCache: true, data: cached });
 
-    const companies = await Company.find({ isActive: true }).sort({ name: 1 });
-    await setCache(cacheKey, companies, 300);
+    const companies = await Company.find({ isActive: true }).sort({ name: 1 }).lean();
 
     res.json({ success: true, data: companies });
   } catch (error) {
