@@ -1,3 +1,4 @@
+import { performanceIndexes } from '../utils/performanceIndexes.js';
 import mongoose from 'mongoose';
 import { TRANSACTION_TYPES } from '../config/constants.js';
 
@@ -74,4 +75,5 @@ ledgerEntrySchema.index({ customer: 1, referenceNo: 1, transactionType: 1 });
 
 ledgerEntrySchema.index({ customer:1, date:1, createdAt:1, _id:1 });
 ledgerEntrySchema.index({ company:1, date:1, createdAt:1, _id:1 });
+performanceIndexes(ledgerEntrySchema, 'LedgerEntry');
 export default mongoose.model('LedgerEntry', ledgerEntrySchema);

@@ -60,6 +60,8 @@ export const setCache = async (key, value, ttlSeconds = 300) => {
   } catch (err) {
     // fallback
   }
+  // Bound the fallback even if one-off search keys are never read again.
+  if (memoryCache.size >= 128) memoryCache.delete(memoryCache.keys().next().value);
   memoryCache.set(key, {
     value,
     expiry: Date.now() + ttlSeconds * 1000

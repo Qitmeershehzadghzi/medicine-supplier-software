@@ -1,3 +1,4 @@
+import { performanceIndexes } from '../utils/performanceIndexes.js';
 import mongoose from 'mongoose';
 
 const batchStockSchema = new mongoose.Schema({
@@ -68,4 +69,5 @@ const batchStockSchema = new mongoose.Schema({
 // Compound index to ensure uniqueness per medicine and batch
 batchStockSchema.index({ medicine: 1, batchNumber: 1 }, { unique: true });
 
+performanceIndexes(batchStockSchema, 'BatchStock');
 export default mongoose.model('BatchStock', batchStockSchema);

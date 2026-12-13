@@ -1,7 +1,7 @@
 import { createAudited, updateAudited } from '../services/auditService.js';
 import Medicine from '../models/Medicine.js';
 import BatchStock from '../models/BatchStock.js';
-import { getCache, setCache, deleteCache } from '../services/cacheService.js';
+import { deleteCache } from '../services/cacheService.js';
 import { getActiveBatchesWithExpiryInfo } from '../services/fefoEngine.js';
 import { getSellableStockCounts } from '../services/stockService.js';
 
@@ -12,10 +12,6 @@ export const getMedicines = async (req, res, next) => {
     if (archived && req.user.workspaceRole !== 'owner') {
       return res.status(403).json({ success: false, message: 'Only the owner can view archived medicines.' });
     }
-    const liveRegister = view === 'active' || archived;
-    const cacheKey = `medicines:${search || 'all'}:${category || 'all'}:${companyId || 'all'}`;
-    const cached = liveRegister ? null : await getCache(cacheKey);
-    if (cached) return res.json({ success: true, fromCache: true, data: cached });
 
     const query = { isActive: !archived };
     if (category) query.category = category;
@@ -44,7 +40,6 @@ export const getMedicines = async (req, res, next) => {
       return { ...medicine, totalStockBoxes: counts?.totalStockBoxes ?? 0, activeBatchesCount: counts?.activeBatchesCount ?? 0 };
     });
 
-    if (!liveRegister) await setCache(cacheKey, enrichedMedicines, 120);
     res.json({ success: true, data: enrichedMedicines });
   } catch (error) {
     next(error);

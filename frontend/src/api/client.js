@@ -1,3 +1,4 @@
+import {shareReads} from './shareReads.js';
 import axios from 'axios';
 
 const getBaseUrl = () => {
@@ -10,6 +11,7 @@ const getBaseUrl = () => {
 
 const api = axios.create({
   baseURL: getBaseUrl(),
+  adapter: shareReads(axios.getAdapter(axios.defaults.adapter),()=>new axios.CanceledError()),
   timeout: 15000
 });
 
