@@ -49,7 +49,7 @@ const StockOverview = lazy(() => import('../components/StockOverview'));
 const homeNav = { key: 'overview', label: 'Home', icon: LayoutDashboard };
 const screenData = {
   overview: ['summary'], purchases: ['companies', 'medicines'], sales: ['customers'],
-  sales_report: ['customers'], purchase_report: ['companies'],
+  sales_report: ['customers'], purchase_report: ['companies'], customer_report: ['customers'],
   batchInventory: ['medicines'], statements: ['companies', 'customers'], returns: ['companies', 'customers'],
   master_medicine: ['companies'], master_company: ['companies'], master_store: ['customers'],
   aging: ['aging'], fast_slow: ['movement'], expenses: ['expenses'], payments: ['customers'], supplier_payment: ['companies']
@@ -96,6 +96,7 @@ const navGroups = [
     items: [
       { key: 'sales_report', label: 'Sales Report', icon: FileText },
       { key: 'purchase_report', label: 'Purchase Report', icon: ShoppingBag },
+      { key: 'customer_report', label: 'Customer Report', icon: Store },
       { key: 'statements', label: 'Party System', icon: BookOpen },
       { key: 'aging', label: 'Credit Aging', icon: CreditCard },
       { key: 'profit', label: 'Profit Reports', icon: TrendingUp },
@@ -345,8 +346,9 @@ export default function AdminDashboard({ headerNavigation, onShowTour, activeTab
     >
       <Suspense fallback={<p role="status" className="p-4 text-[var(--text-secondary)]">Loading screen…</p>}>
       {activeTab === 'inventory' && query.get('view') !== 'batches' && <StockOverview />}
-      {(reportMode || ['purchases', 'sales', 'statements'].includes(activeTab) || (activeTab === 'inventory' && query.get('view') === 'batches')) &&
-        <Operations key={activeTab} mode={reportMode || activeTab} reportOnly={Boolean(reportMode)} companies={companies} customers={customers} medicines={medicines}
+      {(reportMode || ['purchases', 'sales', 'statements', 'customer_report'].includes(activeTab) || (activeTab === 'inventory' && query.get('view') === 'batches')) &&
+        <Operations key={`${activeTab}:${storeId}`} mode={reportMode || (activeTab === 'customer_report' ? 'statements' : activeTab)}
+          customerReport={activeTab === 'customer_report'} reportOnly={Boolean(reportMode)} companies={companies} customers={customers} medicines={medicines}
           initialStore={storeId} initialMedicineId={query.get('medicine') || ''} catalogLoading={loading} onSaved={fetchDashboardData}
           canCancel={activeTab === 'sales'} canManageCatalog />}
       {activeTab === 'billing' && <FastBillingTerminal key={storeId} initialStoreId={storeId} canAddStore onBack={() => setActiveTab('overview')} onSaved={fetchDashboardData} />}
@@ -638,7 +640,9 @@ export default function AdminDashboard({ headerNavigation, onShowTour, activeTab
                               New invoice
                             </button>
                             <button type="button" className="font-semibold text-[var(--primary)] underline"
-                              onClick={()=>navigateWorkspace(workspacePaths.sales+'?store='+encodeURIComponent(c._id))}>Purchase report</button>
+                              onClick={() => navigateWorkspace(workspacePaths.customer_report + '?store=' + encodeURIComponent(c._id))}>Customer report</button>
+                            <button type="button" className="text-[var(--primary)] hover:underline"
+                              onClick={() => navigateWorkspace(workspacePaths.sales + '?store=' + encodeURIComponent(c._id))}>Correct invoices</button>
                             <button type="button" className="text-[var(--primary)] hover:underline"
                               onClick={() => openPayment('customer', c._id)}>
                               Receive payment

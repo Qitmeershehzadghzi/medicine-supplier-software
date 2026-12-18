@@ -159,6 +159,10 @@
 }
 
 /* Print Styles */
+#printable-customer-report {
+  display: none;
+}
+
 @media print {
   body * {
     visibility: hidden;
@@ -199,6 +203,35 @@
   }
   #printable-invoice tr {
     break-inside: avoid;
+  }
+  body:has(> #printable-customer-report) > :not(#printable-customer-report) {
+    display: none !important;
+  }
+  #printable-customer-report {
+    display: block;
+    visibility: visible;
+    background: white;
+    color: black;
+  }
+  #printable-customer-report * {
+    visibility: visible;
+    color: black;
+    border-color: #bbb;
+  }
+  #printable-customer-report h1 {
+    font-size: 16pt;
+    font-weight: bold;
+  }
+  #printable-customer-report tr {
+    break-inside: avoid;
+  }
+  #printable-customer-report .overflow-x-auto {
+    overflow: visible;
+  }
+  #printable-customer-report th,
+  #printable-customer-report td {
+    padding: 4pt;
+    font-size: 9pt;
   }
   @page {
     size: A4;

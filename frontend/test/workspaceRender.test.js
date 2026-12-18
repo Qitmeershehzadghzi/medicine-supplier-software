@@ -45,6 +45,15 @@ test('workspace renders desktop and drawer navigation on home and a group screen
     assert.match(statement, /aria-label="Party statement date range"/);
     assert.match(statement, /<label>From<input[^>]*type="date"/);
     assert.match(statement, /<label>To<input[^>]*type="date"/);
+    const customerReport = renderToString(createElement(Operations, {
+      mode: 'statements', customerReport: true, companies: [], medicines: [],
+      initialStore: 'store-1', customers: [{ _id: 'store-1', storeName: 'Test Pharmacy' }]
+    }));
+    assert.match(customerReport, /Customer Report/);
+    assert.match(customerReport, /Customer report date range/);
+    assert.match(customerReport, /Test Pharmacy/);
+    assert.match(customerReport, /href="\/reports\/sales\?store=store-1"/);
+    assert.doesNotMatch(customerReport, /Party type/);
   } finally {
     await vite.close();
   }

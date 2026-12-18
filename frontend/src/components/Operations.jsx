@@ -5,14 +5,18 @@ import InvoicePrintModal from './InvoicePrintModal';
 import InvoiceEditor from './InvoiceEditor';
 import ReceiveStockForm from './ReceiveStockForm';
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../api/client';
 import { workspacePaths } from '../workspaceRoutes.js';
+import { SearchSelect } from './ui/SearchSelect';
 
 const currency=new Intl.NumberFormat('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2});
 const money = value => currency.format(Number(value||0));
 const date = value => value ? pakistanDate(value) : '—';
 const field = 'block min-h-[44px] min-w-0 w-full bg-[var(--bg-app)] border border-[var(--border-strong)] rounded-lg p-2 text-base';
 const button = 'min-h-[44px] px-4 py-2 rounded-lg bg-[var(--btn-primary)] text-white disabled:opacity-40';
+const statementHeaders = ['Date', 'Reference', 'Description', 'Debit', 'Credit'];
+const statementRow = entry => [date(entry.date), entry.referenceNo, entry.description, money(entry.debit), money(entry.credit), money(entry.balanceAfter)];
 function Table({headers,rows}) {
   // Only the read-only reorder list can exceed the server's 50-row page size.
   const virtual=rows.length>100;
@@ -38,10 +42,10 @@ function Table({headers,rows}) {
   </div>;
 }
 export default function Operations({ mode, companies, customers, medicines, onSaved, readOnly = false, reportOnly = false, canCancel = false,
-  canManageCatalog = false, initialMedicineId = '', catalogLoading = false, initialStore = '' }) {
+  canManageCatalog = false, initialMedicineId = '', catalogLoading = false, initialStore = '', customerReport = false }) {
   const [records, setRecords] = useState([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false), [search, setSearch] = useState('');
-  const [party, setParty] = useState(mode==='sales'?initialStore:''), [partyType, setPartyType] = useState('customer'), [balance, setBalance] = useState(0);
+  const [party, setParty] = useState(mode === 'sales' || customerReport ? initialStore : ''), [partyType, setPartyType] = useState('customer'), [balance, setBalance] = useState(0);
   const [invoice, setInvoice] = useState(null);
   const [editing, setEditing] = useState(false);
   const [opening, setOpening] = useState('');
@@ -49,13 +53,16 @@ export default function Operations({ mode, companies, customers, medicines, onSa
   const [registerSearch, setRegisterSearch] = useState('');
   const [stockStatus, setStockStatus] = useState('all');
   const parties = mode === 'purchases' ? companies : partyType === 'company' && mode === 'statements' ? companies : customers;
+  const customerOptions = React.useMemo(() => customerReport ? customers.map(store => ({
+    id: store._id, label: store.storeName, sublabel: store.routeArea, searchText: store.phone
+  })) : [], [customerReport, customers]);
   const initialMedicine = initialMedicineId ? medicines.find(item => item._id === initialMedicineId && item.isActive) : undefined;
   const [counts,setCounts]=useState({});
   const [range,setRange] = useState({});
   const [totals,setTotals] = useState(null);
   const [revision,setRevision] = useState(0);
   const register = mode !== 'inventory';
-  const path = {inventory:'/inventory/batches',purchases:'/purchases',sales:'/sales',statements:`/ledgers/${partyType}/${party}`}[mode];
+  const path = {inventory:'/inventory/batches',purchases:'/purchases',sales:'/sales',statements:`/ledgers/${partyType}/${encodeURIComponent(party)}`}[mode];
   const params = register ? {view:'register',...range,search:registerSearch||undefined,
     customerId:mode==='sales'&&party||undefined,companyId:mode==='purchases'&&party||undefined} : {...range,status:stockStatus,search:registerSearch||undefined};
   const load = () => setRevision(v=>v+1);
@@ -63,7 +70,7 @@ export default function Operations({ mode, companies, customers, medicines, onSa
   useEffect(()=>{
     const controller=new AbortController();
     const {signal}=controller;
-    setError(''); setRecords([]); setHasMore(false);
+    setError(''); setRecords([]); setHasMore(false); setCounts({});
     if(mode==='statements'&&!party){setLoading(false);return;}
     setLoading(true);
     api.get(path,{signal,params:{...params,page,summary:mode==='statements'?'1':undefined,totals:page===1?'1':undefined}})
@@ -97,10 +104,13 @@ export default function Operations({ mode, companies, customers, medicines, onSa
     finally { setOpening(''); }
   }
   const filtered = records;
-  const title = reportOnly ? (mode === 'sales' ? 'Sales report' : 'Purchase report')
+  const title = customerReport ? 'Customer Report' : reportOnly ? (mode === 'sales' ? 'Sales report' : 'Purchase report')
     : { inventory: 'Batch stock & expiry', purchases: 'Receive stock',
       sales: canCancel ? 'Correct or cancel sales invoices' : 'Wholesale sales & invoices', statements: 'Party System' }[mode];
   const lowStock = React.useMemo(()=>mode==='inventory'?medicines.filter(m => Number(m.totalStockBoxes || 0) <= Number(m.reorderLevelBoxes || 0)):[],[mode,medicines]);
+  const selectedStore = customerReport && customers.find(store => store._id === party);
+  const reportReady = customerReport && selectedStore && !loading && !error && search.trim() === registerSearch && records.length > 0;
+  const ledgerHeaders = [...statementHeaders, customerReport ? 'Posted balance' : 'Balance'];
   return <section className="min-w-0 space-y-5 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border)] p-4 sm:p-5">
     <div className="flex flex-wrap gap-3 items-center justify-between"><h2 className="text-xl font-bold">{title}</h2><div className="flex gap-2"><button className={button} onClick={() => load()} disabled={loading}>Refresh</button><ExportCsv className={button} disabled={loading || search.trim()!==registerSearch || (mode==='statements'&&!party)} mode={mode} path={path} params={params} fields={keys}/></div></div>
     {error && <p role="alert" className="p-3 rounded-lg bg-[var(--danger-soft)] text-[var(--danger-text)]">{error}</p>}
@@ -126,14 +136,32 @@ export default function Operations({ mode, companies, customers, medicines, onSa
       </label>
       {!reportOnly && !canCancel && <a className={button + ' inline-flex items-center'} onClick={followWorkspaceLink} href={workspacePaths.billing + (party ? '?store=' + encodeURIComponent(party) : '')}>New invoice</a>}
     </div>}
-    {mode === 'statements' && <div className="flex flex-wrap gap-3 items-end"><label>Party type<select className={field} value={partyType} onChange={e => { setPartyType(e.target.value); changeParty(''); setBalance(0); }}><option value="customer">Medical store</option><option value="company">Company</option></select></label><label>Party<select className={field} value={party} onChange={e => changeParty(e.target.value)}><option value="">Select party</option>{parties.map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label>{party && <p>Current balance (all dates): Rs {money(balance)}</p>}</div>}
+    {customerReport && <div className="flex flex-wrap items-end gap-3">
+      <SearchSelect className="w-full sm:w-72" label="Medical store" placeholder="Search name, route or phone"
+        items={customerOptions} value={party} onChange={changeParty} showAvatar={false} />
+      {selectedStore && <a className="stock-batch-link" onClick={followWorkspaceLink}
+        href={workspacePaths.sales_report + '?store=' + encodeURIComponent(party)}>Sales invoices for this store</a>}
+      {reportReady && <button type="button" className={button} onClick={() => window.print()}>Print this page / save PDF</button>}
+    </div>}
+    {mode === 'statements' && !customerReport && <div className="flex flex-wrap gap-3 items-end"><label>Party type<select className={field} value={partyType} onChange={e => { setPartyType(e.target.value); changeParty(''); setBalance(0); }}><option value="customer">Medical store</option><option value="company">Company</option></select></label><label>Party<select className={field} value={party} onChange={e => changeParty(e.target.value)}><option value="">Select party</option>{parties.map(p => <option key={p._id} value={p._id}>{p.name || p.storeName}</option>)}</select></label>{party && <p>Current balance (all dates): Rs {money(balance)}</p>}</div>}
     {mode==='purchases' && <label>Supplier<select className={field} value={party} onChange={e=>changeParty(e.target.value)}>
       <option value="">All suppliers</option>{companies.map(c=><option key={c._id} value={c._id}>{c.name}</option>)}
     </select></label>}
     {!register && <h3>Batch expiry dates</h3>}
-    <Period value={range} label={mode === 'statements' ? 'Party statement date range' : undefined}
+    <Period value={range} label={customerReport ? 'Customer report date range' : mode === 'statements' ? 'Party statement date range' : undefined}
       onApply={dates=>{setRange(dates);setPage(1);setTotals(null);}} />
     {mode==='statements' && party && !loading && !error && counts.count!=null && <p>Matching entries {counts.count} · Debit Rs {money(counts.debit)} · Credit Rs {money(counts.credit)}</p>}
+    {customerReport && party && !loading && !error && counts.count != null && <p>Current balance (all dates): Rs {money(balance)}</p>}
+    {reportReady && typeof document !== 'undefined' && createPortal(
+      <article id="printable-customer-report">
+        <h1>Customer Report</h1>
+        <p>{selectedStore.storeName}{selectedStore.routeArea && ` · ${selectedStore.routeArea}`}</p>
+        <p>{range.startDate || 'Beginning'} to {range.endDate || 'Latest'} (PKT) · Register page {page}</p>
+        {registerSearch && <p>Search: {registerSearch}</p>}
+        <p>All matching entries: {counts.count} · Debit Rs {money(counts.debit)} · Credit Rs {money(counts.credit)}</p>
+        <p>Current balance (all dates): Rs {money(balance)}</p>
+        <Table headers={ledgerHeaders} rows={records.map(statementRow)} />
+      </article>, document.body)}
     {totals && <section aria-label="Period totals" className="space-y-2">
       <h3 className="font-bold">{mode==='sales'?'Sales by medical store':'Supplier purchases'} · {party?parties.find(p=>p._id===party)?.storeName || companies.find(p=>p._id===party)?.name:'All parties'}</h3>
       <div className="period-cards">{[['Bills',totals.count],['Invoiced',totals.billed],['Returns',totals.returned],[mode==='sales'?'Net sales':'Net purchases',totals.net]].map(([label,n])=>
@@ -141,7 +169,7 @@ export default function Operations({ mode, companies, customers, medicines, onSa
       <small>Totals include all pages for this period. Cancelled bills are excluded. Search filters the rows only.</small>
     </section>}
     <input aria-label="Search records"  placeholder={mode === 'sales' ? 'Search bill, store, medicine or =exact invoice' : mode==='purchases'?'Search bill number':mode==='statements'?'Search reference or description':'Search records'} maxLength={mode === 'sales' ? 120 : undefined} className={field} value={search} onChange={e => setSearch(e.target.value)} />
-    {loading ? <p role="status">Loading…</p> : mode === 'inventory' ? <Table headers={['Medicine', 'Batch', 'Expiry', 'Boxes', 'Cost / box', 'Trade price', 'Rack', 'Status']} rows={filtered.map(r => [r.medicine?.brandName, r.batchNumber, date(r.expiryDate), r.totalBoxesAvailable, money(r.costPriceBox), money(r.tpPriceBox), r.warehouseRack, r.isDamaged ? 'Quarantined' : r.expiryStatus.replaceAll('_', ' ')])} /> : mode === 'statements' ? <Table headers={['Date', 'Reference', 'Description', 'Debit', 'Credit', 'Balance']} rows={filtered.map(r => [date(r.date), r.referenceNo, r.description, money(r.debit), money(r.credit), money(r.balanceAfter)])} /> : <Table headers={['Bill', 'Date', 'Party', 'Net', 'Paid', 'Due', 'Details']} rows={filtered.map(r => [r.invoiceNumber || r.billNumber, date(r.invoiceDate || r.billDate), r.customer?.storeName || r.company?.name, money(r.netAmount), money(r.paidAmount), r.cancelledAt ? 'Cancelled' : money(r.creditAmount ?? (r.netAmount - r.paidAmount)), <button className="text-[var(--primary)]" disabled={Boolean(opening)} onClick={() => openInvoice(r)}>{opening === r._id ? "Opening…" : mode === "sales" ? "Open invoice" : "View purchase"}</button>])} />}
+    {loading ? <p role="status">Loading…</p> : mode === 'inventory' ? <Table headers={['Medicine', 'Batch', 'Expiry', 'Boxes', 'Cost / box', 'Trade price', 'Rack', 'Status']} rows={filtered.map(r => [r.medicine?.brandName, r.batchNumber, date(r.expiryDate), r.totalBoxesAvailable, money(r.costPriceBox), money(r.tpPriceBox), r.warehouseRack, r.isDamaged ? 'Quarantined' : r.expiryStatus.replaceAll('_', ' ')])} /> : mode === 'statements' ? <Table headers={ledgerHeaders} rows={filtered.map(statementRow)} /> : <Table headers={['Bill', 'Date', 'Party', 'Net', 'Paid', 'Due', 'Details']} rows={filtered.map(r => [r.invoiceNumber || r.billNumber, date(r.invoiceDate || r.billDate), r.customer?.storeName || r.company?.name, money(r.netAmount), money(r.paidAmount), r.cancelledAt ? 'Cancelled' : money(r.creditAmount ?? (r.netAmount - r.paidAmount)), <button className="text-[var(--primary)]" disabled={Boolean(opening)} onClick={() => openInvoice(r)}>{opening === r._id ? "Opening…" : mode === "sales" ? "Open invoice" : "View purchase"}</button>])} />}
     {(page > 1 || hasMore) && <div className="flex flex-wrap items-center justify-end gap-2">
       <button className={button} disabled={loading || page === 1} onClick={() => setPage(current => current - 1)}>Previous</button>
       <span className="px-2 text-sm">Page {page}</span>

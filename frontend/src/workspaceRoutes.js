@@ -16,6 +16,7 @@ export const workspacePaths = Object.freeze({
   collections: '/collections',
   returns: '/returns',
   statements: '/statements',
+  customer_report: '/reports/customers',
   sales_report: '/reports/sales',
   purchase_report: '/reports/purchases',
   aging: '/reports/aging',
